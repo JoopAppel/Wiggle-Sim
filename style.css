@@ -1,0 +1,95 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #8a5500;
+  font-family: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 15px;
+  color: #ffffff;
+  touch-action: none;
+}
+
+canvas {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  outline: none;
+}
+
+#more-info {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0.7;
+  cursor: pointer;
+  z-index: 10;
+  letter-spacing: 0.08em;
+  padding: 6px 12px;
+  transition: opacity 4s ease;
+}
+
+#more-info:hover {
+  opacity: 1;
+}
+
+#more-info.fast-fade {
+  transition: opacity 0.5s ease;
+}
+
+#popup {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.96);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 20px;
+  padding: 25px 30px;
+  max-width: min(90vw, 370px);
+  text-align: center;
+  line-height: 1.75;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 20;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+#popup.show {
+  opacity: 0.88;
+  transform: translate(-50%, -50%) scale(1);
+  pointer-events: auto;
+}
+
+#popup p {
+  margin: 0 0 8px 0;
+}
+
+#popup p:last-child {
+  margin-bottom: 0;
+}
+
+#popup a {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.92;
+  transition: opacity 0.2s ease;
+}
+
+#popup a:hover {
+  opacity: 1;
+}
