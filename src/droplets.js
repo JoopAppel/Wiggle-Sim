@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js';
+import * as THREE from 'three';
 
 /**
  * Builds a single glossy stylized 3D teardrop mesh (matching the 💦 droplet silhouette).

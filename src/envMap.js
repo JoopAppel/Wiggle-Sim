@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js';
+import * as THREE from 'three';
 
 /**
  * Generates a procedural HDR studio environment map via PMREMGenerator.

@@ -1,9 +1,9 @@
-import * as THREE from '../vendor/three.module.min.js';
+import * as THREE from 'three';
 
 /**
- * Unconditionally stable 3D spring-bone solver inspired by Wiggle for Three.js.
- * Tracks each child bone's world position with a sub-stepped implicit damped spring
- * and rotates its parent bone toward the spring-lagged direction without stretching.
+ * Scale-invariant, unconditionally stable 3D spring-bone solver inspired by Wiggle for Three.js.
+ * Supports single chains (e.g. banana) as well as multi-limb humanoid/FBX/GLB rigs
+ * with arbitrary rest rotations and non-unit armature scales.
  */
 export class WiggleBone {
   constructor(targetBone, options = {}) {
@@ -12,17 +12,20 @@ export class WiggleBone {
 
     this.stiffness = options.stiffness ?? 600;
     this.damping = options.damping ?? 22;
-    this.maxAngle = options.maxAngle ?? 0.9; // radians per joint
+    this.maxAngle = options.maxAngle ?? 0.85; // radians per joint
 
     this.originPosition = targetBone.position.clone();
-    this.boneLength = this.originPosition.length();
-    this.restDir = this.originPosition.clone().normalize();
+    this.localLength = this.originPosition.length();
+    this.restDir =
+      this.localLength > 1e-6
+        ? this.originPosition.clone().divideScalar(this.localLength)
+        : new THREE.Vector3(0, 1, 0);
 
     this.currentPos = new THREE.Vector3();
     this.velocity = new THREE.Vector3();
     this.initialized = false;
 
-    // Reusable scratch math objects (zero GC churn per frame)
+    // Reusable scratch math objects (zero per-frame allocations)
     this._goalPos = new THREE.Vector3();
     this._parentWorldPos = new THREE.Vector3();
     this._invParentMatrix = new THREE.Matrix4();
@@ -40,12 +43,15 @@ export class WiggleBone {
   }
 
   update(dt) {
-    if (!this.parent || this.boneLength < 1e-5) return;
+    if (!this.parent || this.localLength < 1e-5) return;
 
     this.parent.updateMatrixWorld(true);
 
     // Goal world position of this child bone based on parent's current transform
     this._goalPos.copy(this.originPosition).applyMatrix4(this.parent.matrixWorld);
+    this._parentWorldPos.setFromMatrixPosition(this.parent.matrixWorld);
+    const worldBoneLength = this._goalPos.distanceTo(this._parentWorldPos);
+    if (worldBoneLength < 1e-5) return;
 
     if (!this.initialized) {
       this.currentPos.copy(this._goalPos);
@@ -54,7 +60,7 @@ export class WiggleBone {
       return;
     }
 
-    // Clamp dt and integrate with 4 implicit Euler substeps (unconditionally stable for any k, c)
+    // Sub-stepped implicit Euler spring integration (unconditionally stable for any k, c)
     const clampedDt = Math.min(Math.max(dt, 0.0001), 0.05);
     const substeps = 4;
     const h = clampedDt / substeps;
@@ -76,11 +82,10 @@ export class WiggleBone {
       this.currentPos.z += h * this.velocity.z;
     }
 
-    // Keep currentPos within a sane radius around parent so ultra-fast whips stay snappy
-    this._parentWorldPos.setFromMatrixPosition(this.parent.matrixWorld);
+    // Clamp reach proportionally to world-space bone length (scale-invariant!)
     const offset = this._localCurrent.copy(this.currentPos).sub(this._parentWorldPos);
     const dist = offset.length();
-    const maxReach = this.boneLength * 1.65;
+    const maxReach = worldBoneLength * 1.65;
     if (dist > maxReach) {
       offset.multiplyScalar(maxReach / dist);
       this.currentPos.copy(this._parentWorldPos).add(offset);
@@ -93,7 +98,7 @@ export class WiggleBone {
 
     this._localDir.copy(this._localCurrent).normalize();
 
-    // Compute bounded rotation from restDir -> localDir
+    // Rotate parent bone from restDir -> localDir, bounded by maxAngle
     const dot = Math.max(-1, Math.min(1, this.restDir.dot(this._localDir)));
     const rawAngle = Math.acos(dot);
 

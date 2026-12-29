@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#5c3600">
   <title>🍌</title>
   <link
+    id="favicon"
     rel="icon"
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%8C%3C/text%3E%3C/svg%3E"
@@ -15,8 +16,43 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
 </head>
 <body>
+  <button
+    id="model-btn"
+    type="button"
+    aria-label="Kies 3D model"
+    aria-haspopup="menu"
+    aria-expanded="false"
+    title="Kies model"
+  >
+    <span id="model-btn-icon" aria-hidden="true">🍌</span>
+    <span class="btn-spinner" aria-hidden="true"></span>
+  </button>
+
+  <div id="model-menu" role="menu" aria-label="Modellen kiezen">
+    <div id="model-list"></div>
+    <div class="menu-divider"></div>
+    <button id="upload-model-btn" class="model-option upload-option" type="button" role="menuitem">
+      <span class="option-emoji" aria-hidden="true">＋</span>
+      <span class="option-meta">
+        <span class="option-name">Eigen model openen…</span>
+        <span class="option-sub">.zip, .fbx, .glb, .gltf</span>
+      </span>
+    </button>
+    <input id="model-file-input" type="file" accept=".zip,.fbx,.glb,.gltf" hidden>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
   <div id="more-info" role="button" tabindex="0" aria-label="More info"><u>???</u></div>
 
   <div id="popup" role="dialog" aria-modal="false" aria-label="Credits">

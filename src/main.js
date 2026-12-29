@@ -1,14 +1,189 @@
-import * as THREE from '../vendor/three.module.min.js';
+import * as THREE from 'three';
 import { createStudioEnvMap } from './envMap.js';
 import { createBackdrop } from './backdrop.js';
 import { createRiggedBanana } from './bananaModel.js';
 import { WiggleBone } from './wiggleBone.js';
 import { createDropletSplash } from './droplets.js';
+import { loadRiggedModelFromUrl, loadRiggedModelFromFile } from './modelLoader.js';
 
 const DEG2RAD = Math.PI / 180;
 
+const MODEL_CATALOG = [
+  {
+    id: 'banana',
+    name: 'Banaan',
+    subtitle: 'Standaard 3D banaan',
+    emoji: '🍌',
+    type: 'procedural-banana',
+    theme: {
+      title: '🍌',
+      themeColor: '#5c3600',
+      bodyBg: '#8a5500',
+      backdrop: ['#eb9800', '#6b3800', '#1c0d00'],
+      lights: {
+        ambient: [0xfff1cc, 0.92],
+        keyRim: [0xfff3b0, 3.8],
+        coolRim: [0x1ff5ff, 2.9],
+        warmBack: [0xff9200, 2.8],
+        frontFill: [0xfff7dd, 0.72],
+      },
+    },
+  },
+  {
+    id: 'skelet',
+    name: 'Skelet',
+    subtitle: 'skelet-rigged.zip',
+    emoji: '💀',
+    type: 'url',
+    url: './skelet-rigged.zip',
+    loaderOptions: {
+      targetSize: 4.25,
+      fallbackColor: '#ece0c8',
+      fallbackSheen: '#a3ebff',
+      initialRotationY: 0.14,
+      initialRotationZ: -0.08,
+    },
+    theme: {
+      title: '💀',
+      themeColor: '#102838',
+      bodyBg: '#162f40',
+      backdrop: ['#26758c', '#102c42', '#060a14'],
+      lights: {
+        ambient: [0xcce4ff, 0.45],
+        keyRim: [0xdaf6ff, 4.4],
+        coolRim: [0x3ef7ff, 3.8],
+        warmBack: [0x8c52ff, 3.4],
+        frontFill: [0xfff6e5, 0.65],
+      },
+    },
+  },
+];
+
+const CUSTOM_THEME = {
+  title: '✨',
+  themeColor: '#291054',
+  bodyBg: '#37146e',
+  backdrop: ['#7832db', '#2c1059', '#0a0417'],
+  lights: {
+    ambient: [0xf2ebff, 0.98],
+    keyRim: [0xffd6ff, 4.0],
+    coolRim: [0x1ff5ff, 3.4],
+    warmBack: [0xff4fd8, 3.0],
+    frontFill: [0xffffff, 0.85],
+  },
+};
+
+function setFaviconEmoji(emoji) {
+  const link = document.getElementById('favicon');
+  if (!link) return;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${emoji}</text></svg>`;
+  link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/**
+ * Wraps the procedural 5-bone glossy banana in the same actor interface as loaded FBX/GLB models.
+ */
+function createBananaActor(camera) {
+  const banana = createRiggedBanana();
+  const rootGroup = new THREE.Group();
+  rootGroup.add(banana.mesh);
+
+  const [rootBone, bone1, bone2, bone3, bone4] = banana.bones;
+  const restRootQuat = new THREE.Quaternion();
+  const invGroupMat = new THREE.Matrix4();
+  const targetLocalPos = new THREE.Vector3();
+  const centerWorldOffset = new THREE.Vector3();
+  const grabWorldOffset = new THREE.Vector3();
+  const tmpWorld = new THREE.Vector3();
+
+  const orientRoot = () => {
+    rootBone.lookAt(camera.position);
+    rootBone.rotateX(-20 * DEG2RAD);
+  };
+
+  orientRoot();
+  restRootQuat.copy(rootBone.quaternion);
+
+  const updateOffsets = () => {
+    centerWorldOffset
+      .copy(banana.visualCenterOffset)
+      .multiplyScalar(rootGroup.scale.x)
+      .applyQuaternion(restRootQuat);
+    grabWorldOffset.copy(centerWorldOffset).multiplyScalar(0.68);
+  };
+
+  const wiggleBones = [
+    new WiggleBone(bone1, { stiffness: 520, damping: 18, maxAngle: 0.85 }),
+    new WiggleBone(bone2, { stiffness: 440, damping: 16, maxAngle: 0.85 }),
+    new WiggleBone(bone3, { stiffness: 900, damping: 32, maxAngle: 0.7 }),
+    new WiggleBone(bone4, { stiffness: 1450, damping: 56, maxAngle: 0.55 }),
+  ];
+
+  const actor = {
+    group: rootGroup,
+
+    setResponsiveScale(aspect) {
+      const baseScale = aspect < 0.72 ? 0.96 * (aspect / 0.72) : 0.96;
+      rootGroup.scale.setScalar(Math.max(0.55, baseScale));
+      updateOffsets();
+    },
+
+    placeAtWorldCenter(worldCenter) {
+      updateOffsets();
+      rootGroup.updateMatrixWorld(true);
+      invGroupMat.copy(rootGroup.matrixWorld).invert();
+      tmpWorld.copy(worldCenter).sub(centerWorldOffset);
+      targetLocalPos.copy(tmpWorld).applyMatrix4(invGroupMat);
+      rootBone.position.copy(targetLocalPos);
+      orientRoot();
+      bone1.quaternion.identity();
+      bone2.quaternion.identity();
+      bone3.quaternion.identity();
+      bone4.quaternion.identity();
+      rootGroup.updateMatrixWorld(true);
+      wiggleBones.forEach((wb) => wb.reset());
+    },
+
+    setTargetWorld(worldPos) {
+      rootGroup.updateMatrixWorld(true);
+      invGroupMat.copy(rootGroup.matrixWorld).invert();
+      tmpWorld.copy(worldPos).sub(grabWorldOffset);
+      targetLocalPos.copy(tmpWorld).applyMatrix4(invGroupMat);
+    },
+
+    giveEntranceImpulse() {
+      wiggleBones[0].velocity.set(1.6, -0.8, 0.5);
+      wiggleBones[1].velocity.set(2.4, -1.2, 0.8);
+    },
+
+    update(dt) {
+      const lerpAlpha = Math.min(20 * dt, 1);
+      rootBone.position.lerp(targetLocalPos, lerpAlpha);
+      orientRoot();
+
+      bone1.quaternion.identity();
+      bone2.quaternion.identity();
+      bone3.quaternion.identity();
+      bone4.quaternion.identity();
+
+      rootGroup.updateMatrixWorld(true);
+      for (let i = 0; i < wiggleBones.length; i++) {
+        wiggleBones[i].update(dt);
+      }
+    },
+
+    getSplashAnchor(outVec) {
+      rootGroup.updateMatrixWorld(true);
+      return bone4.getWorldPosition(outVec);
+    },
+  };
+
+  actor.setResponsiveScale(window.innerWidth / Math.max(window.innerHeight, 1));
+  return actor;
+}
+
 function init() {
-  // 1. Renderer matching original site's ACESFilmic tone mapping and smooth antialiasing
+  // 1. Renderer
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     alpha: false,
@@ -21,15 +196,15 @@ function init() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   document.body.appendChild(renderer.domElement);
 
-  // 2. Scene & procedural HDR studio reflections
+  // 2. Scene & procedural HDR reflections
   const scene = new THREE.Scene();
   scene.environment = createStudioEnvMap(renderer);
 
-  // 3. Fullscreen radial gradient golden-amber backdrop
+  // 3. Fullscreen radial gradient backdrop
   const backdrop = createBackdrop();
   scene.add(backdrop.mesh);
 
-  // 4. Camera matching 🍆.ws perspective & vantage point
+  // 4. Camera
   const camera = new THREE.PerspectiveCamera(
     50,
     window.innerWidth / window.innerHeight,
@@ -40,31 +215,35 @@ function init() {
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld(true);
 
-  // 5. Sculptural studio rim lighting (rich saturated golden yellow + crisp silhouette rim pop)
+  // 5. Dynamic studio rim lights (smoothly cross-faded per model theme)
   const ambientLight = new THREE.AmbientLight(0xfff1cc, 0.92);
   scene.add(ambientLight);
 
-  // Crisp bright rim along top-right silhouette (echoes 🍆.ws's glossy top-right highlight)
   const keyRimLight = new THREE.DirectionalLight(0xfff3b0, 3.8);
   keyRimLight.position.set(2.2, 2.2, -1.6);
   scene.add(keyRimLight);
 
-  // Stylized cool aqua-cyan back-left rim (echoes 🍆.ws's electric left shadow rim!)
   const coolRimLight = new THREE.DirectionalLight(0x1ff5ff, 2.9);
   coolRimLight.position.set(-2.2, 0.4, -2.0);
   scene.add(coolRimLight);
 
-  // Deep golden-amber bottom-back rim so underside glows warm honey-gold
   const warmBackLight = new THREE.DirectionalLight(0xff9200, 2.8);
   warmBackLight.position.set(1.4, -1.6, -2.2);
   scene.add(warmBackLight);
 
-  // Gentle front key so banana yellow stays deeply saturated without washing out
   const frontFillLight = new THREE.DirectionalLight(0xfff7dd, 0.72);
   frontFillLight.position.set(-0.6, 2.8, 5.5);
   scene.add(frontFillLight);
 
-  // 6. Invisible 50x50 raycast plane sitting 10 units directly in front of the camera
+  const lightTargets = {
+    ambient: { color: ambientLight.color.clone(), intensity: ambientLight.intensity },
+    keyRim: { color: keyRimLight.color.clone(), intensity: keyRimLight.intensity },
+    coolRim: { color: coolRimLight.color.clone(), intensity: coolRimLight.intensity },
+    warmBack: { color: warmBackLight.color.clone(), intensity: warmBackLight.intensity },
+    frontFill: { color: frontFillLight.color.clone(), intensity: frontFillLight.intensity },
+  };
+
+  // 6. Invisible 50x50 raycast plane 10 units directly in front of camera
   const camForward = new THREE.Vector3();
   camera.getWorldDirection(camForward);
   const planeCenter = camera.position.clone().addScaledVector(camForward, 10);
@@ -78,80 +257,218 @@ function init() {
   rayPlane.updateMatrixWorld(true);
   scene.add(rayPlane);
 
-  // 7. Create rigged 5-bone 3D Banana
-  const banana = createRiggedBanana();
-  const bananaGroup = new THREE.Group();
-  bananaGroup.add(banana.mesh);
-  scene.add(bananaGroup);
-
-  const updateResponsiveScale = () => {
-    const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-    const baseScale = aspect < 0.72 ? 0.96 * (aspect / 0.72) : 0.96;
-    bananaGroup.scale.setScalar(Math.max(0.55, baseScale));
-  };
-  updateResponsiveScale();
-
-  const [rootBone, bone1, bone2, bone3, bone4] = banana.bones;
-
-  // Compute root-bone world offset so the banana sits visually centered at planeCenter
-  const restRootQuat = new THREE.Quaternion();
-  const computeRootOrientation = (bone) => {
-    bone.lookAt(camera.position);
-    bone.rotateX(-20 * DEG2RAD);
-  };
-
-  rootBone.position.copy(planeCenter);
-  computeRootOrientation(rootBone);
-  restRootQuat.copy(rootBone.quaternion);
-
-  // Offset from rootBone to banana's visual center in world space
-  const centerWorldOffset = banana.visualCenterOffset
-    .clone()
-    .multiplyScalar(bananaGroup.scale.x)
-    .applyQuaternion(restRootQuat);
-
-  // Local position inside bananaGroup corresponding to a world position
-  const worldToGroupLocal = (worldVec, out = new THREE.Vector3()) => {
-    bananaGroup.updateMatrixWorld(true);
-    return out.copy(worldVec).applyMatrix4(bananaGroup.matrixWorld.clone().invert());
-  };
-
-  // Start dead-center in the bright radial glow
-  const initialWorldTarget = planeCenter.clone().sub(centerWorldOffset);
-  const targetPos = worldToGroupLocal(initialWorldTarget);
-  rootBone.position.copy(targetPos);
-  computeRootOrientation(rootBone);
-  bananaGroup.updateMatrixWorld(true);
-
-  // 8. Spring-bone physics chain along Bone001 -> Bone004
-  // Upper/mid bones are bouncy & juicy; lower/tip bones stay cohesive & snappy
-  const wiggleBones = [
-    new WiggleBone(bone1, { stiffness: 520, damping: 18, maxAngle: 0.85 }),
-    new WiggleBone(bone2, { stiffness: 440, damping: 16, maxAngle: 0.85 }),
-    new WiggleBone(bone3, { stiffness: 900, damping: 32, maxAngle: 0.7 }),
-    new WiggleBone(bone4, { stiffness: 1450, damping: 56, maxAngle: 0.55 }),
-  ];
-  wiggleBones.forEach((wb) => wb.reset());
-
-  // Subtle playful wiggle impulse right as the page appears
-  wiggleBones[0].velocity.set(1.6, -0.8, 0.5);
-  wiggleBones[1].velocity.set(2.4, -1.2, 0.8);
-
-  // 9. Shake-to-Splash 3D Droplets (💦) Easter Egg
+  // 7. Shake-to-Splash 3D Droplets (💦)
   const droplets = createDropletSplash();
   scene.add(droplets.group);
 
-  // Pre-compile shaders with droplets briefly visible so first splash never stutters
-  droplets.setPrecompileVisible(true);
-  renderer.compile(scene, camera);
-  droplets.setPrecompileVisible(false);
+  // 8. Model management & cache
+  const actorCache = new Map();
+  let activeModelId = null;
+  let activeActor = null;
+  let isSwitching = false;
+  const lastWorldTarget = planeCenter.clone();
+  let hasPointerTarget = false;
 
-  // 10. Pointer tracking & shake velocity detection
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  const modelBtn = document.getElementById('model-btn');
+  const modelBtnIcon = document.getElementById('model-btn-icon');
+  const modelMenu = document.getElementById('model-menu');
+  const modelListEl = document.getElementById('model-list');
+  const uploadModelBtn = document.getElementById('upload-model-btn');
+  const modelFileInput = document.getElementById('model-file-input');
+  const toastEl = document.getElementById('toast');
+
+  let toastTimer = null;
+  const showToast = (msg) => {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      toastEl.classList.remove('show');
+    }, 3000);
+  };
+
+  const applyTheme = (entry, immediate = false) => {
+    const theme = entry.theme || CUSTOM_THEME;
+    document.title = theme.title || entry.emoji;
+    setFaviconEmoji(entry.emoji);
+    if (themeColorMeta) themeColorMeta.setAttribute('content', theme.themeColor);
+    document.body.style.backgroundColor = theme.bodyBg;
+    if (modelBtnIcon) modelBtnIcon.textContent = entry.emoji;
+
+    backdrop.setTheme(theme.backdrop[0], theme.backdrop[1], theme.backdrop[2], immediate);
+
+    const setLightTarget = (key, lightObj, [hex, intensity]) => {
+      lightTargets[key].color.set(hex);
+      lightTargets[key].intensity = intensity;
+      if (immediate) {
+        lightObj.color.copy(lightTargets[key].color);
+        lightObj.intensity = intensity;
+      }
+    };
+
+    setLightTarget('ambient', ambientLight, theme.lights.ambient);
+    setLightTarget('keyRim', keyRimLight, theme.lights.keyRim);
+    setLightTarget('coolRim', coolRimLight, theme.lights.coolRim);
+    setLightTarget('warmBack', warmBackLight, theme.lights.warmBack);
+    setLightTarget('frontFill', frontFillLight, theme.lights.frontFill);
+  };
+
+  const closeModelMenu = () => {
+    if (!modelMenu || !modelBtn) return;
+    modelMenu.classList.remove('open');
+    modelBtn.setAttribute('aria-expanded', 'false');
+  };
+
+  const toggleModelMenu = () => {
+    if (!modelMenu || !modelBtn) return;
+    const willOpen = !modelMenu.classList.contains('open');
+    modelMenu.classList.toggle('open', willOpen);
+    modelBtn.setAttribute('aria-expanded', String(willOpen));
+    if (willOpen) hidePopup();
+  };
+
+  const renderModelMenu = () => {
+    if (!modelListEl) return;
+    modelListEl.innerHTML = '';
+
+    for (const entry of MODEL_CATALOG) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.role = 'menuitem';
+      btn.className = `model-option${entry.id === activeModelId ? ' active' : ''}`;
+      btn.dataset.modelId = entry.id;
+      btn.innerHTML = `
+        <span class="option-emoji" aria-hidden="true">${entry.emoji}</span>
+        <span class="option-meta">
+          <span class="option-name"></span>
+          <span class="option-sub"></span>
+        </span>
+        <span class="option-check" aria-hidden="true">✓</span>
+      `;
+      btn.querySelector('.option-name').textContent = entry.name;
+      btn.querySelector('.option-sub').textContent = entry.subtitle;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectModel(entry.id);
+      });
+      modelListEl.appendChild(btn);
+    }
+  };
+
+  async function selectModel(modelId, { immediate = false } = {}) {
+    if (isSwitching || modelId === activeModelId) {
+      closeModelMenu();
+      return;
+    }
+
+    const entry = MODEL_CATALOG.find((m) => m.id === modelId);
+    if (!entry) return;
+
+    isSwitching = true;
+    closeModelMenu();
+    if (modelBtn && !actorCache.has(modelId)) {
+      modelBtn.classList.add('loading');
+    }
+
+    try {
+      let actor = actorCache.get(modelId);
+      if (!actor) {
+        if (entry.type === 'procedural-banana') {
+          actor = createBananaActor(camera);
+        } else if (entry.type === 'url') {
+          actor = await loadRiggedModelFromUrl(entry.url, camera, entry.loaderOptions || {});
+        } else if (entry.type === 'file') {
+          actor = await loadRiggedModelFromFile(entry.file, camera, entry.loaderOptions || {});
+        }
+        actorCache.set(modelId, actor);
+      }
+
+      if (activeActor) {
+        scene.remove(activeActor.group);
+      }
+
+      activeActor = actor;
+      activeModelId = modelId;
+      scene.add(activeActor.group);
+
+      const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+      activeActor.setResponsiveScale(aspect);
+      lastWorldTarget.copy(planeCenter);
+      hasPointerTarget = false;
+      activeActor.placeAtWorldCenter(planeCenter);
+      activeActor.giveEntranceImpulse();
+
+      applyTheme(entry, immediate);
+      renderModelMenu();
+
+      if (immediate) {
+        droplets.setPrecompileVisible(true);
+        renderer.compile(scene, camera);
+        droplets.setPrecompileVisible(false);
+      }
+    } catch (err) {
+      console.error('Model load error:', err);
+      showToast(err?.message || 'Kon het 3D model niet laden');
+    } finally {
+      isSwitching = false;
+      if (modelBtn) modelBtn.classList.remove('loading');
+    }
+  }
+
+  // Wire top round button & upload flow
+  if (modelBtn) {
+    modelBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleModelMenu();
+    });
+    modelBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
+
+  if (modelMenu) {
+    modelMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
+
+  if (uploadModelBtn && modelFileInput) {
+    uploadModelBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      modelFileInput.click();
+    });
+
+    modelFileInput.addEventListener('change', async () => {
+      const file = modelFileInput.files?.[0];
+      modelFileInput.value = '';
+      if (!file) return;
+
+      const cleanName = file.name.replace(/\.(zip|fbx|glb|gltf)$/i, '');
+      const id = `custom-${Date.now()}`;
+      const entry = {
+        id,
+        name: cleanName || 'Eigen model',
+        subtitle: file.name,
+        emoji: '✨',
+        type: 'file',
+        file,
+        loaderOptions: { targetSize: 3.5 },
+        theme: CUSTOM_THEME,
+      };
+      MODEL_CATALOG.push(entry);
+      renderModelMenu();
+      await selectModel(id);
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeModelMenu();
+      hidePopup();
+    }
+  });
+
+  // 9. Pointer tracking & shake velocity detection
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
-  const hitPoint = new THREE.Vector3();
-  const invGroupMat = new THREE.Matrix4();
-  const grabOffsetWorld = centerWorldOffset.clone().multiplyScalar(0.68);
 
   let isTouchDevice = false;
   let lastPointerX = null;
@@ -160,6 +477,9 @@ function init() {
   let smoothedSpeed = 0;
   let shakeArmed = false;
 
+  const isUiTarget = (el) =>
+    el && el.closest && Boolean(el.closest('#model-btn, #model-menu, #popup, #more-info'));
+
   const updateTargetFromClientXY = (clientX, clientY) => {
     pointerNdc.x = (clientX / window.innerWidth) * 2 - 1;
     pointerNdc.y = -(clientY / window.innerHeight) * 2 + 1;
@@ -167,10 +487,11 @@ function init() {
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObject(rayPlane, false);
     if (hits.length > 0) {
-      hitPoint.copy(hits[0].point).sub(grabOffsetWorld);
-      bananaGroup.updateMatrixWorld(true);
-      invGroupMat.copy(bananaGroup.matrixWorld).invert();
-      targetPos.copy(hitPoint).applyMatrix4(invGroupMat);
+      lastWorldTarget.copy(hits[0].point);
+      hasPointerTarget = true;
+      if (activeActor) {
+        activeActor.setTargetWorld(lastWorldTarget);
+      }
     }
   };
 
@@ -178,11 +499,15 @@ function init() {
     if (e.pointerType === 'touch') {
       isTouchDevice = true;
     }
+    if ((modelMenu && modelMenu.classList.contains('open')) || isUiTarget(e.target)) {
+      lastPointerX = null;
+      lastPointerY = null;
+      return;
+    }
 
     if (lastPointerX !== null && lastPointerY !== null) {
       const dx = e.clientX - lastPointerX;
       const dy = e.clientY - lastPointerY;
-      // Ignore sudden huge teleports (e.g. cursor re-entering window from opposite side)
       const stepDist = Math.hypot(dx, dy);
       if (stepDist < 420) {
         framePointerDelta += stepDist;
@@ -201,6 +526,7 @@ function init() {
     if (e.target === renderer.domElement) {
       e.preventDefault();
       hidePopup();
+      closeModelMenu();
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
       updateTargetFromClientXY(e.clientX, e.clientY);
@@ -210,17 +536,16 @@ function init() {
   window.addEventListener('pointermove', handlePointerMove, { passive: true });
   renderer.domElement.addEventListener('pointerdown', handlePointerDown, { passive: false });
 
-  // Prevent scroll / pinch bounce on desktop & mobile (matching 🍆.ws)
   window.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
   window.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
-  // 11. Hint (#more-info) and Credits Modal (#popup) lifecycle matching 🍆.ws
+  // 10. Hint (#more-info) and Credits Modal (#popup) lifecycle matching 🍆.ws
   const moreInfoEl = document.getElementById('more-info');
   const popupEl = document.getElementById('popup');
 
-  const hidePopup = () => {
+  function hidePopup() {
     if (popupEl) popupEl.classList.remove('show');
-  };
+  }
 
   if (moreInfoEl && popupEl) {
     const autoFadeTimer = window.setTimeout(() => {
@@ -232,6 +557,7 @@ function init() {
 
     const openCredits = (e) => {
       e.stopPropagation();
+      closeModelMenu();
       window.clearTimeout(autoFadeTimer);
       popupEl.classList.add('show');
       moreInfoEl.classList.add('fast-fade');
@@ -250,7 +576,7 @@ function init() {
     });
   }
 
-  // 12. Resize handling
+  // 11. Resize handling
   window.addEventListener('resize', () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -258,25 +584,38 @@ function init() {
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
     backdrop.resize(w, h);
-    updateResponsiveScale();
-
-    // Update grab offset to reflect any responsive scale change
-    grabOffsetWorld
-      .copy(banana.visualCenterOffset)
-      .multiplyScalar(bananaGroup.scale.x * 0.68)
-      .applyQuaternion(restRootQuat);
+    if (activeActor) {
+      activeActor.setResponsiveScale(w / Math.max(h, 1));
+    }
   });
+
+  // 12. Start with Banana active
+  renderModelMenu();
+  selectModel('banana', { immediate: true });
 
   // 13. Main animation loop
   const tipWorldPos = new THREE.Vector3();
-
   let prevTimeMs = performance.now();
+
+  const lerpLight = (lightObj, target, alpha) => {
+    lightObj.color.lerp(target.color, alpha);
+    lightObj.intensity += (target.intensity - lightObj.intensity) * alpha;
+  };
 
   function animate(nowMs) {
     requestAnimationFrame(animate);
 
     const dt = Math.min((nowMs - prevTimeMs) / 1000, 0.05);
     prevTimeMs = nowMs;
+
+    // Smoothly cross-fade backdrop & studio lighting when switching models
+    backdrop.update(dt);
+    const lightAlpha = Math.min(6 * dt, 1);
+    lerpLight(ambientLight, lightTargets.ambient, lightAlpha);
+    lerpLight(keyRimLight, lightTargets.keyRim, lightAlpha);
+    lerpLight(coolRimLight, lightTargets.coolRim, lightAlpha);
+    lerpLight(warmBackLight, lightTargets.warmBack, lightAlpha);
+    lerpLight(frontFillLight, lightTargets.frontFill, lightAlpha);
 
     // Track smoothed shake velocity
     const instantSpeed = framePointerDelta / Math.max(dt, 0.001) / 20000;
@@ -290,32 +629,17 @@ function init() {
       shakeArmed = true;
     }
 
-    // Smoothly track cursor with root bone
-    const lerpAlpha = Math.min(20 * dt, 1);
-    rootBone.position.lerp(targetPos, lerpAlpha);
-    computeRootOrientation(rootBone);
+    if (activeActor) {
+      activeActor.update(dt);
 
-    // Reset child bones to rest orientation before applying spring chain
-    bone1.quaternion.identity();
-    bone2.quaternion.identity();
-    bone3.quaternion.identity();
-    bone4.quaternion.identity();
-
-    bananaGroup.updateMatrixWorld(true);
-    for (let i = 0; i < wiggleBones.length; i++) {
-      wiggleBones[i].update(dt);
-    }
-
-    // Trigger 3D splash droplets tightly beside the banana tip when vigorous shake eases off
-    if (shakeArmed && smoothedSpeed < releaseThreshold) {
-      shakeArmed = false;
-      bananaGroup.updateMatrixWorld(true);
-      bone4.getWorldPosition(tipWorldPos);
-      droplets.trigger(tipWorldPos, camera, nowMs);
+      if (shakeArmed && smoothedSpeed < releaseThreshold) {
+        shakeArmed = false;
+        activeActor.getSplashAnchor(tipWorldPos);
+        droplets.trigger(tipWorldPos, camera, nowMs);
+      }
     }
 
     droplets.update(nowMs);
-
     renderer.render(scene, camera);
   }
 

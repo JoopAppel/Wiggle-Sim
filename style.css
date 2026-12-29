@@ -13,6 +13,7 @@ body {
   height: 100%;
   overflow: hidden;
   background-color: #8a5500;
+  transition: background-color 0.6s ease;
   font-family: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 15px;
   color: #ffffff;
@@ -26,6 +27,207 @@ canvas {
   width: 100vw;
   height: 100vh;
   outline: none;
+}
+
+/* Small round model-switcher button centered at top */
+#model-btn {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.44);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #ffffff;
+  font-size: 19px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 30;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+#model-btn:hover,
+#model-btn[aria-expanded='true'] {
+  transform: translateX(-50%) scale(1.08);
+  background: rgba(0, 0, 0, 0.68);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+#model-btn:active {
+  transform: translateX(-50%) scale(0.96);
+}
+
+#model-btn .btn-spinner {
+  display: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #ffffff;
+  animation: spin 0.7s linear infinite;
+}
+
+#model-btn.loading #model-btn-icon {
+  display: none;
+}
+
+#model-btn.loading .btn-spinner {
+  display: block;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Popover menu under the round button */
+#model-menu {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px) scale(0.96);
+  min-width: 228px;
+  max-width: min(90vw, 290px);
+  padding: 8px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.74);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 29;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+#model-menu.open {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+#model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.model-option {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.15s ease;
+}
+
+.model-option:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.model-option.active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.model-option .option-emoji {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.model-option .option-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.model-option .option-name {
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.model-option .option-sub {
+  font-size: 11.5px;
+  opacity: 0.62;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.model-option .option-check {
+  font-size: 13px;
+  opacity: 0;
+  color: #ffffff;
+  transition: opacity 0.15s ease;
+}
+
+.model-option.active .option-check {
+  opacity: 0.95;
+}
+
+.menu-divider {
+  height: 1px;
+  margin: 7px 6px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.upload-option .option-emoji {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+/* Brief floating status toast */
+#toast {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-6px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 35;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#toast.show {
+  opacity: 0.95;
+  transform: translateX(-50%) translateY(0);
 }
 
 #more-info {
