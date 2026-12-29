@@ -4,7 +4,7 @@ import { createBackdrop } from './backdrop.js';
 import { createRiggedBanana } from './bananaModel.js';
 import { WiggleBone } from './wiggleBone.js';
 import { createDropletSplash } from './droplets.js';
-import { loadRiggedModelFromUrl, loadRiggedModelFromFile } from './modelLoader.js';
+import { loadRiggedModelFromUrl } from './modelLoader.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -57,21 +57,37 @@ const MODEL_CATALOG = [
       },
     },
   },
-];
-
-const CUSTOM_THEME = {
-  title: '✨',
-  themeColor: '#291054',
-  bodyBg: '#37146e',
-  backdrop: ['#7832db', '#2c1059', '#0a0417'],
-  lights: {
-    ambient: [0xf2ebff, 0.98],
-    keyRim: [0xffd6ff, 4.0],
-    coolRim: [0x1ff5ff, 3.4],
-    warmBack: [0xff4fd8, 3.0],
-    frontFill: [0xffffff, 0.85],
+  {
+    id: 'octopus',
+    name: 'Octopus',
+    subtitle: '8 tentakels · kop-anker',
+    emoji: '🐙',
+    type: 'url',
+    url: './models/octopus-rigged.glb',
+    loaderOptions: {
+      anchorBoneName: 'Head',
+      targetSize: 5.0,
+      envMapIntensity: 0.48,
+      initialRotationX: 0.26,
+      initialRotationY: Math.PI - 0.62,
+      cameraPitchDeg: -10,
+      restUpOffset: 0.65,
+    },
+    theme: {
+      title: '🐙',
+      themeColor: '#2d0c4e',
+      bodyBg: '#3a1061',
+      backdrop: ['#8a1e7a', '#2b0d4c', '#090314'],
+      lights: {
+        ambient: [0xe6d6ff, 0.72],
+        keyRim: [0xff9be6, 4.0],
+        coolRim: [0x14f1ff, 4.2],
+        warmBack: [0xff6b35, 3.0],
+        frontFill: [0xfff2e8, 0.95],
+      },
+    },
   },
-};
+];
 
 function setFaviconEmoji(emoji) {
   const link = document.getElementById('favicon');
@@ -81,7 +97,7 @@ function setFaviconEmoji(emoji) {
 }
 
 /**
- * Wraps the procedural 5-bone glossy banana in the same actor interface as loaded FBX/GLB models.
+ * Wraps the procedural 5-bone glossy banana in the same actor interface as loaded models.
  */
 function createBananaActor(camera) {
   const banana = createRiggedBanana();
@@ -267,15 +283,12 @@ function init() {
   let activeActor = null;
   let isSwitching = false;
   const lastWorldTarget = planeCenter.clone();
-  let hasPointerTarget = false;
 
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   const modelBtn = document.getElementById('model-btn');
   const modelBtnIcon = document.getElementById('model-btn-icon');
   const modelMenu = document.getElementById('model-menu');
   const modelListEl = document.getElementById('model-list');
-  const uploadModelBtn = document.getElementById('upload-model-btn');
-  const modelFileInput = document.getElementById('model-file-input');
   const toastEl = document.getElementById('toast');
 
   let toastTimer = null;
@@ -290,7 +303,7 @@ function init() {
   };
 
   const applyTheme = (entry, immediate = false) => {
-    const theme = entry.theme || CUSTOM_THEME;
+    const theme = entry.theme;
     document.title = theme.title || entry.emoji;
     setFaviconEmoji(entry.emoji);
     if (themeColorMeta) themeColorMeta.setAttribute('content', theme.themeColor);
@@ -379,8 +392,6 @@ function init() {
           actor = createBananaActor(camera);
         } else if (entry.type === 'url') {
           actor = await loadRiggedModelFromUrl(entry.url, camera, entry.loaderOptions || {});
-        } else if (entry.type === 'file') {
-          actor = await loadRiggedModelFromFile(entry.file, camera, entry.loaderOptions || {});
         }
         actorCache.set(modelId, actor);
       }
@@ -396,7 +407,6 @@ function init() {
       const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
       activeActor.setResponsiveScale(aspect);
       lastWorldTarget.copy(planeCenter);
-      hasPointerTarget = false;
       activeActor.placeAtWorldCenter(planeCenter);
       activeActor.giveEntranceImpulse();
 
@@ -417,7 +427,7 @@ function init() {
     }
   }
 
-  // Wire top round button & upload flow
+  // Wire top round button
   if (modelBtn) {
     modelBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -428,35 +438,6 @@ function init() {
 
   if (modelMenu) {
     modelMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
-  }
-
-  if (uploadModelBtn && modelFileInput) {
-    uploadModelBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      modelFileInput.click();
-    });
-
-    modelFileInput.addEventListener('change', async () => {
-      const file = modelFileInput.files?.[0];
-      modelFileInput.value = '';
-      if (!file) return;
-
-      const cleanName = file.name.replace(/\.(zip|fbx|glb|gltf)$/i, '');
-      const id = `custom-${Date.now()}`;
-      const entry = {
-        id,
-        name: cleanName || 'Eigen model',
-        subtitle: file.name,
-        emoji: '✨',
-        type: 'file',
-        file,
-        loaderOptions: { targetSize: 3.5 },
-        theme: CUSTOM_THEME,
-      };
-      MODEL_CATALOG.push(entry);
-      renderModelMenu();
-      await selectModel(id);
-    });
   }
 
   window.addEventListener('keydown', (e) => {
@@ -488,7 +469,6 @@ function init() {
     const hits = raycaster.intersectObject(rayPlane, false);
     if (hits.length > 0) {
       lastWorldTarget.copy(hits[0].point);
-      hasPointerTarget = true;
       if (activeActor) {
         activeActor.setTargetWorld(lastWorldTarget);
       }
@@ -608,7 +588,6 @@ function init() {
     const dt = Math.min((nowMs - prevTimeMs) / 1000, 0.05);
     prevTimeMs = nowMs;
 
-    // Smoothly cross-fade backdrop & studio lighting when switching models
     backdrop.update(dt);
     const lightAlpha = Math.min(6 * dt, 1);
     lerpLight(ambientLight, lightTargets.ambient, lightAlpha);
@@ -617,7 +596,6 @@ function init() {
     lerpLight(warmBackLight, lightTargets.warmBack, lightAlpha);
     lerpLight(frontFillLight, lightTargets.frontFill, lightAlpha);
 
-    // Track smoothed shake velocity
     const instantSpeed = framePointerDelta / Math.max(dt, 0.001) / 20000;
     framePointerDelta = 0;
     smoothedSpeed += (instantSpeed - smoothedSpeed) * Math.min(1.4 * dt, 1);

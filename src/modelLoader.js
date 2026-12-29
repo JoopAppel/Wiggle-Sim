@@ -8,10 +8,24 @@ const DEG2RAD = Math.PI / 180;
 
 /**
  * Picks tuned spring physics parameters per bone based on anatomical naming.
+ * Includes progressive fluid underwater wave tuning for multi-bone tentacle chains (T1_0..T8_9).
  */
 function getSpringParamsForBone(parentBone, childBone, isSingleChain) {
   if (isSingleChain) {
     return { stiffness: 520, damping: 18, maxAngle: 0.85 };
+  }
+
+  // Tentacle chains: T1_0 -> T1_1 -> ... -> T1_9
+  // Smoothly taper stiffness/damping from strong organic base to silky trailing tip!
+  const tentMatch = parentBone.name.match(/^T\d+_(\d+)$/i);
+  if (tentMatch) {
+    const seg = parseInt(tentMatch[1], 10);
+    const frac = Math.min(seg / 8, 1);
+    return {
+      stiffness: 420 - frac * 270, // 420 at shoulder -> 150 at tip
+      damping: 14.5 - frac * 8.0,  // 14.5 at shoulder -> 6.5 at tip (long fluid wave!)
+      maxAngle: 0.36 + frac * 0.22, // 0.36 rad at shoulder -> 0.58 rad at wispy tip
+    };
   }
 
   const name = `${parentBone.name} ${childBone.name}`.toLowerCase();
@@ -42,7 +56,7 @@ function getSpringParamsForBone(parentBone, childBone, isSingleChain) {
 
 /**
  * Automatically wires conflict-free WiggleBone spring chains across any rigged skeleton
- * (single spine chains as well as multi-limb humanoid rigs like Mixamo FBX/GLB).
+ * (humanoid Mixamo rigs, 8-tentacle octopus rigs, or single chains).
  */
 function setupRiggedWiggle(rootObj) {
   const allBones = [];
@@ -74,21 +88,19 @@ function setupRiggedWiggle(rootObj) {
     );
     if (boneChildren.length === 0) continue;
 
-    // On multi-limb rigs (e.g. mixamorigHips with Spine + LeftUpLeg + RightUpLeg),
-    // keep the root pelvis controlled by the carrier and start wiggle chains on its branches.
+    // On branching root bones (e.g. mixamorigHips or octopus Head with 8 tentacles),
+    // keep the root anchor controlled directly by the cursor and wiggle every outgoing branch!
     const isBranchingRoot = rootBones.includes(bone) && boneChildren.length > 1;
     if (isBranchingRoot) continue;
 
     let primaryChild = boneChildren[0];
     if (boneChildren.length > 1) {
-      // Prefer spine/neck/head continuation on torso junctions like Spine2
       const spineMatch = boneChildren.find((c) =>
         /spine|neck|head|chest|torso/i.test(c.name)
       );
       if (spineMatch) {
         primaryChild = spineMatch;
       } else {
-        // Fallback: pick child most aligned with local +Y
         let bestScore = -Infinity;
         for (const c of boneChildren) {
           const dir = c.position.clone().normalize();
@@ -105,9 +117,10 @@ function setupRiggedWiggle(rootObj) {
     drivenParents.add(bone);
   }
 
-  // Pick a great anchor bone for the shake-to-splash droplets (prefer Head/HeadTop, else deepest bone)
-  let splashBone =
+  // Pick a great anchor bone for the shake-to-splash droplets
+  const splashBone =
     allBones.find((b) => /headtop|head_end/i.test(b.name)) ||
+    allBones.find((b) => /^head$/i.test(b.name)) ||
     allBones.find((b) => /head/i.test(b.name)) ||
     allBones[allBones.length - 1] ||
     null;
@@ -122,7 +135,7 @@ function setupRiggedWiggle(rootObj) {
 
 /**
  * Cleans up empty/stray meshes and upgrades untextured default FBX materials into a
- * sleek glossy satin finish matching our studio HDR lighting.
+ * sleek glossy satin finish while preserving embedded textures (e.g. octopus PBR maps).
  */
 function polishLoadedScene(loadedRoot, options = {}) {
   const fallbackColor = options.fallbackColor || '#efe5cf';
@@ -130,7 +143,7 @@ function polishLoadedScene(loadedRoot, options = {}) {
 
   const toRemove = [];
   let armatureVerts = 0;
-  let looseRootMeshes = [];
+  const looseRootMeshes = [];
 
   const isInsideArmature = (obj) => {
     let cur = obj.parent;
@@ -159,7 +172,6 @@ function polishLoadedScene(loadedRoot, options = {}) {
     }
   });
 
-  // Hide stray unparented root meshes if an armature carries the real model
   const looseTotal = looseRootMeshes.reduce((acc, m) => acc + m.count, 0);
   if (armatureVerts > 0 && armatureVerts > looseTotal * 5) {
     for (const { obj } of looseRootMeshes) {
@@ -171,8 +183,7 @@ function polishLoadedScene(loadedRoot, options = {}) {
     if (obj.parent) obj.parent.remove(obj);
   }
 
-  // Upgrade plain untextured Phong/Lambert materials to rich glossy MeshPhysicalMaterial
-  const sharedBoneMaterial = new THREE.MeshPhysicalMaterial({
+  const sharedFallbackMaterial = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(fallbackColor),
     roughness: 0.34,
     metalness: 0.08,
@@ -185,17 +196,19 @@ function polishLoadedScene(loadedRoot, options = {}) {
     sheenColor: new THREE.Color(fallbackSheen),
   });
 
+  const envIntensity = options.envMapIntensity ?? 0.55;
+
   loadedRoot.traverse((obj) => {
     if (!obj.isMesh) return;
     obj.frustumCulled = false;
 
     const upgradeMat = (m) => {
-      if (!m) return sharedBoneMaterial;
+      if (!m) return sharedFallbackMaterial;
       if (!m.map && (m.isMeshPhongMaterial || m.isMeshLambertMaterial || m.isMeshBasicMaterial)) {
-        return sharedBoneMaterial;
+        return sharedFallbackMaterial;
       }
       if ('envMapIntensity' in m) {
-        m.envMapIntensity = Math.max(m.envMapIntensity ?? 0.5, 0.5);
+        m.envMapIntensity = envIntensity;
       }
       return m;
     };
@@ -230,10 +243,12 @@ async function parseModelBuffer(arrayBuffer, filename = '') {
     if (isZip) {
       const entries = fflate.unzipSync(bytes);
       const validKeys = Object.keys(entries).filter(
-        (k) => !k.startsWith('__MACOSX/') && !k.split('/').pop().startsWith('._') && entries[k].length > 0
+        (k) =>
+          !k.startsWith('__MACOSX/') &&
+          !k.split('/').pop().startsWith('._') &&
+          entries[k].length > 0
       );
 
-      // Register any companion images/bins as Blob URLs for TextureLoader/GLTFLoader
       for (const key of validKeys) {
         const base = key.split('/').pop().toLowerCase();
         if (/\.(png|jpe?g|webp|bin|tga)$/i.test(base)) {
@@ -288,7 +303,6 @@ async function parseModelBuffer(arrayBuffer, filename = '') {
 
     throw new Error(`Niet-ondersteund bestandsformaat: ${targetName}`);
   } finally {
-    // Allow async texture image decoding to finish before revoking companion blobs
     if (blobUrls.length > 0) {
       window.setTimeout(revokeAll, 5000);
     }
@@ -296,41 +310,48 @@ async function parseModelBuffer(arrayBuffer, filename = '') {
 }
 
 /**
- * Wraps a loaded 3D Object3D into the unified interactive wiggle actor interface
- * used by main.js (same contract as the procedural banana).
+ * Wraps a loaded 3D Object3D into the unified interactive wiggle actor interface.
+ * Supports grabbing by a specific bone (e.g. anchorBoneName: 'Head' for the octopus)
+ * so the cursor holds the head directly while all tentacles trail fluidly behind it.
  */
 function wrapLoadedModel(loadedRoot, camera, options = {}) {
   polishLoadedScene(loadedRoot, options);
 
-  // Measure bounding box & normalize height cleanly to ~3.4 world units
   loadedRoot.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(loadedRoot);
   const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
+  const boxCenter = new THREE.Vector3();
   box.getSize(size);
-  box.getCenter(center);
+  box.getCenter(boxCenter);
 
   const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
-  const targetHeight = options.targetSize ?? 3.55;
-  const normScale = targetHeight / maxDim;
+  const targetSize = options.targetSize ?? 3.55;
+  const normScale = targetSize / maxDim;
+
+  // Choose anchor pivot: specific bone (e.g. 'Head') OR bounding-box center
+  let pivotRaw = boxCenter.clone();
+  if (options.anchorBoneName) {
+    const anchorBone = loadedRoot.getObjectByName(options.anchorBoneName);
+    if (anchorBone) {
+      anchorBone.getWorldPosition(pivotRaw);
+    }
+  }
 
   const modelOffset = new THREE.Group();
   modelOffset.scale.setScalar(normScale);
-  loadedRoot.position.sub(center);
+  loadedRoot.position.sub(pivotRaw);
   modelOffset.add(loadedRoot);
 
-  // Slight optional pose angle tweak (e.g. subtle straightening)
+  if (options.initialRotationX) modelOffset.rotation.x = options.initialRotationX;
   if (options.initialRotationY) modelOffset.rotation.y = options.initialRotationY;
   if (options.initialRotationZ) modelOffset.rotation.z = options.initialRotationZ;
 
-  // Carrier follows the cursor smoothly and faces the camera
   const carrier = new THREE.Group();
   carrier.add(modelOffset);
 
   const rootGroup = new THREE.Group();
   rootGroup.add(carrier);
 
-  // Wire automatic conflict-free multi-limb WiggleBone springs
   rootGroup.updateMatrixWorld(true);
   const rig = setupRiggedWiggle(loadedRoot);
 
@@ -339,12 +360,16 @@ function wrapLoadedModel(loadedRoot, camera, options = {}) {
   const carrierVel = new THREE.Vector3();
   const smoothTilt = new THREE.Vector2();
   const invRootMat = new THREE.Matrix4();
+  const camUp = new THREE.Vector3();
+  const restWorldPos = new THREE.Vector3();
   const tmpTip = new THREE.Vector3();
+
+  const basePitchDeg = options.cameraPitchDeg ?? -12;
+  const restUpOffset = options.restUpOffset ?? 0;
 
   const orientCarrier = () => {
     carrier.lookAt(camera.position);
-    carrier.rotateX(-12 * DEG2RAD);
-    // Subtle reactive lean from horizontal/vertical motion (feels awesome on both rigged and static models!)
+    carrier.rotateX(basePitchDeg * DEG2RAD);
     carrier.rotateZ(THREE.MathUtils.clamp(-smoothTilt.x * 0.045, -0.35, 0.35));
     carrier.rotateX(THREE.MathUtils.clamp(smoothTilt.y * 0.03, -0.25, 0.25));
   };
@@ -359,10 +384,12 @@ function wrapLoadedModel(loadedRoot, camera, options = {}) {
       rootGroup.scale.setScalar(Math.max(0.58, s));
     },
 
-    placeAtWorldCenter(worldPos) {
+    placeAtWorldCenter(worldCenter) {
       rootGroup.updateMatrixWorld(true);
       invRootMat.copy(rootGroup.matrixWorld).invert();
-      targetLocalPos.copy(worldPos).applyMatrix4(invRootMat);
+      camera.matrixWorld.extractBasis(new THREE.Vector3(), camUp, new THREE.Vector3());
+      restWorldPos.copy(worldCenter).addScaledVector(camUp, restUpOffset * rootGroup.scale.x);
+      targetLocalPos.copy(restWorldPos).applyMatrix4(invRootMat);
       carrier.position.copy(targetLocalPos);
       prevCarrierPos.copy(carrier.position);
       smoothTilt.set(0, 0);
@@ -380,7 +407,7 @@ function wrapLoadedModel(loadedRoot, camera, options = {}) {
     giveEntranceImpulse() {
       rig.wiggleBones.forEach((wb, i) => {
         const dir = i % 2 === 0 ? 1 : -1;
-        wb.velocity.set(dir * 2.2, -1.0, 0.7);
+        wb.velocity.set(dir * 2.4, -1.2, 0.9);
       });
     },
 
@@ -397,7 +424,6 @@ function wrapLoadedModel(loadedRoot, camera, options = {}) {
 
       orientCarrier();
 
-      // Restore every bone to its exact restQuaternion before solving WiggleBones
       for (let i = 0; i < rig.drivenParents.length; i++) {
         const b = rig.drivenParents[i];
         b.quaternion.copy(b.userData.restQuaternion);
@@ -429,11 +455,5 @@ export async function loadRiggedModelFromUrl(url, camera, options = {}) {
   }
   const ab = await res.arrayBuffer();
   const root = await parseModelBuffer(ab, url);
-  return wrapLoadedModel(root, camera, options);
-}
-
-export async function loadRiggedModelFromFile(file, camera, options = {}) {
-  const ab = await file.arrayBuffer();
-  const root = await parseModelBuffer(ab, file.name);
   return wrapLoadedModel(root, camera, options);
 }

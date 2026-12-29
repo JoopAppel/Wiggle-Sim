@@ -195,17 +195,6 @@ canvas {
   opacity: 0.95;
 }
 
-.menu-divider {
-  height: 1px;
-  margin: 7px 6px;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.upload-option .option-emoji {
-  font-size: 17px;
-  font-weight: 500;
-}
-
 /* Brief floating status toast */
 #toast {
   position: fixed;
