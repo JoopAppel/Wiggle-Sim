@@ -15,17 +15,37 @@ function getSpringParamsForBone(parentBone, childBone, isSingleChain) {
     return { stiffness: 520, damping: 18, maxAngle: 0.85 };
   }
 
+  // Octopus fleshy upper body / mantle dome chain: Mantle_0 -> Mantle_4
+  // Juicy, squishy jiggle through the bulbous dome while keeping the rounded crown cohesive
+  const mantleMatch = parentBone.name.match(/^Mantle_(\d+)$/i);
+  if (mantleMatch) {
+    const seg = parseInt(mantleMatch[1], 10);
+    const mantleCurve = [
+      { stiffness: 330, damping: 12, maxAngle: 0.36 },
+      { stiffness: 290, damping: 11, maxAngle: 0.42 },
+      { stiffness: 350, damping: 14, maxAngle: 0.38 },
+      { stiffness: 480, damping: 20, maxAngle: 0.30 },
+    ];
+    return mantleCurve[Math.min(seg, mantleCurve.length - 1)];
+  }
+
   // Tentacle chains: T1_0 -> T1_1 -> ... -> T1_9
-  // Smoothly taper stiffness/damping from strong organic base to silky trailing tip!
+  // Fluid, sinuous waves through the base & mid-tentacle, progressively stiffer & crisper toward the tips!
   const tentMatch = parentBone.name.match(/^T\d+_(\d+)$/i);
   if (tentMatch) {
     const seg = parseInt(tentMatch[1], 10);
-    const frac = Math.min(seg / 8, 1);
-    return {
-      stiffness: 420 - frac * 270, // 420 at shoulder -> 150 at tip
-      damping: 14.5 - frac * 8.0,  // 14.5 at shoulder -> 6.5 at tip (long fluid wave!)
-      maxAngle: 0.36 + frac * 0.22, // 0.36 rad at shoulder -> 0.58 rad at wispy tip
-    };
+    const tentacleCurve = [
+      { stiffness: 390, damping: 14.0, maxAngle: 0.38 }, // seg 0: muscular base
+      { stiffness: 340, damping: 12.5, maxAngle: 0.42 }, // seg 1: upper wave
+      { stiffness: 310, damping: 11.5, maxAngle: 0.44 }, // seg 2: fluid mid-upper
+      { stiffness: 320, damping: 12.0, maxAngle: 0.43 }, // seg 3: fluid middle
+      { stiffness: 380, damping: 15.0, maxAngle: 0.38 }, // seg 4: mid-lower transition
+      { stiffness: 520, damping: 22.0, maxAngle: 0.32 }, // seg 5: firmer lower curl
+      { stiffness: 700, damping: 32.0, maxAngle: 0.26 }, // seg 6: stiffer outer curl
+      { stiffness: 920, damping: 45.0, maxAngle: 0.21 }, // seg 7: crisp near-tip
+      { stiffness: 1180, damping: 60.0, maxAngle: 0.17 }, // seg 8: sturdy curled tip
+    ];
+    return tentacleCurve[Math.min(seg, tentacleCurve.length - 1)];
   }
 
   const name = `${parentBone.name} ${childBone.name}`.toLowerCase();
