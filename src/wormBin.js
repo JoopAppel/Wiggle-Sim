@@ -373,9 +373,9 @@ export function createWormBinActor(camera) {
   const CORNER_R = 0.55;
 
   const WORM_COUNT = 48;
-  const PHYSICS_NODES = 16; // Verlet physics nodes per worm
-  const RENDER_RINGS = 44;  // Smooth Catmull-Rom interpolated rings per worm (zero zig-zags!)
-  const RADIAL_SEGS = 14;   // Plump round cross-section
+  const PHYSICS_NODES = 22; // Higher segment density -> supple, soft, non-stiff earthworm curves!
+  const RENDER_RINGS = 48;  // Silky Catmull-Rom interpolated rings per worm (zero zig-zags!)
+  const RADIAL_SEGS = 14;
   const RING_STRIDE = RADIAL_SEGS + 1;
 
   const rootGroup = new THREE.Group();
@@ -424,24 +424,24 @@ export function createWormBinActor(camera) {
 
   for (let w = 0; w < WORM_COUNT; w++) {
     const layer = Math.floor((w / WORM_COUNT) * 4);
-    const radius = 0.086 + rng() * 0.032;
-    const segLen = 0.165 + rng() * 0.042;
+    const radius = 0.084 + rng() * 0.032;
+    const segLen = 0.125 + rng() * 0.032; // ~2.6..3.3 total length across 22 supple nodes
     const baseColor = palette[w % palette.length].clone();
     baseColor.offsetHSL((rng() - 0.5) * 0.025, (rng() - 0.5) * 0.07, (rng() - 0.5) * 0.05);
 
-    const spreadX = (HALF_W - 0.65) * (0.25 + 0.75 * Math.sqrt(rng()));
-    const spreadY = (HALF_H - 0.62) * (0.25 + 0.75 * Math.sqrt(rng()));
+    const spreadX = (HALF_W - 0.65) * (0.22 + 0.78 * Math.sqrt(rng()));
+    const spreadY = (HALF_H - 0.62) * (0.22 + 0.78 * Math.sqrt(rng()));
     const startAng = rng() * Math.PI * 2;
-    const cx = Math.cos(startAng) * spreadX * 0.78;
-    const cy = Math.sin(startAng) * spreadY * 0.78;
+    const cx = Math.cos(startAng) * spreadX * 0.76;
+    const cy = Math.sin(startAng) * spreadY * 0.76;
 
-    // Smooth lazy organic S/C-curves (gentle turn angles so resting worms look lush and supple)
+    // Lush, lazy, curvy S-waves, C-coils, and organic loops (not stiff straight sticks!)
     let heading = rng() * Math.PI * 2;
-    const turnBias = (rng() - 0.5) * 0.16;
-    const waveAmp = 0.14 + rng() * 0.18;
-    const waveFreq = 0.42 + rng() * 0.28;
+    const turnBias = (rng() - 0.5) * 0.24;
+    const waveAmp = 0.22 + rng() * 0.24;
+    const waveFreq = 0.34 + rng() * 0.24;
     const wavePhase = rng() * Math.PI * 2;
-    const restZ = radius + layer * 0.14 + rng() * 0.025;
+    const restZ = radius + layer * 0.135 + rng() * 0.025;
 
     const pos = new Float32Array(PHYSICS_NODES * 3);
     const prev = new Float32Array(PHYSICS_NODES * 3);
@@ -501,15 +501,18 @@ export function createWormBinActor(camera) {
     });
   }
 
-  // Smooth PBD constraint & 3D worm-on-worm collision solver (with strong organic curvature smoothing!)
+  // Smooth, heavily-damped PBD constraint & 3D worm-on-worm collision solver.
+  // Preserves lush organic curves (NO straightening Laplacian!) and absorbs collision recoil
+  // so disturbed worms settle smoothly back to complete stillness instead of jittering endlessly.
   const spatialMap = new Map();
-  const CELL_SIZE = 0.28;
+  const CELL_SIZE = 0.26;
 
-  const resolveWormPileStep = (dt, allowExcitation) => {
-    // 1. Segment length + strong Laplacian curvature smoothness (prevents ANY angular zig-zags!)
+  const resolveWormPileStep = (dt, absorbRecoil) => {
+    // 1. Segment length + soft hairpin guard (allows curvy loops & coils, prevents sharp 180° kinks!)
     for (let w = 0; w < WORM_COUNT; w++) {
       const worm = worms[w];
       const p = worm.pos;
+      const pr = worm.prev;
       const segLen = worm.segLen;
 
       // Length constraint
@@ -520,28 +523,28 @@ export function createWormBinActor(camera) {
         const dy = p[j3 + 1] - p[i3 + 1];
         const dz = p[j3 + 2] - p[i3 + 2];
         const d = Math.hypot(dx, dy, dz) || 1e-6;
-        const diff = ((d - segLen) / d) * 0.48;
-        p[i3] += dx * diff;
-        p[i3 + 1] += dy * diff;
-        p[i3 + 2] += dz * diff;
-        p[j3] -= dx * diff;
-        p[j3 + 1] -= dy * diff;
-        p[j3 + 2] -= dz * diff;
+        const diff = ((d - segLen) / d) * 0.46;
+        const ox = dx * diff;
+        const oy = dy * diff;
+        const oz = dz * diff;
+        p[i3] += ox;
+        p[i3 + 1] += oy;
+        p[i3 + 2] += oz;
+        p[j3] -= ox;
+        p[j3 + 1] -= oy;
+        p[j3 + 2] -= oz;
+        if (absorbRecoil) {
+          pr[i3] += ox * 0.35;
+          pr[i3 + 1] += oy * 0.35;
+          pr[i3 + 2] += oz * 0.35;
+          pr[j3] -= ox * 0.35;
+          pr[j3 + 1] -= oy * 0.35;
+          pr[j3 + 2] -= oz * 0.35;
+        }
       }
 
-      // Smooth Laplacian bend relaxation keeps every curve plump & sinuous (zero kinks!)
-      for (let i = 1; i < PHYSICS_NODES - 1; i++) {
-        const i3 = i * 3;
-        const midX = 0.5 * (p[i3 - 3] + p[i3 + 3]);
-        const midY = 0.5 * (p[i3 - 2] + p[i3 + 4]);
-        const midZ = 0.5 * (p[i3 - 1] + p[i3 + 5]);
-        p[i3] += (midX - p[i3]) * 0.24;
-        p[i3 + 1] += (midY - p[i3 + 1]) * 0.24;
-        p[i3 + 2] += (midZ - p[i3 + 2]) * 0.28;
-      }
-
-      // 2-hop minimum distance prevents tight hairpin folding against walls
-      const minTwoHop = segLen * 1.72;
+      // Soft 2-hop hairpin guard ONLY (1.42 allows supple ~90° curves without straightening worms into sticks!)
+      const minTwoHop = segLen * 1.42;
       for (let i = 0; i < PHYSICS_NODES - 2; i++) {
         const i3 = i * 3;
         const k3 = (i + 2) * 3;
@@ -550,13 +553,24 @@ export function createWormBinActor(camera) {
         const dz = p[k3 + 2] - p[i3 + 2];
         const d = Math.hypot(dx, dy, dz) || 1e-6;
         if (d < minTwoHop) {
-          const push = ((minTwoHop - d) / d) * 0.34;
-          p[i3] -= dx * push;
-          p[i3 + 1] -= dy * push;
-          p[i3 + 2] -= dz * push;
-          p[k3] += dx * push;
-          p[k3 + 1] += dy * push;
-          p[k3 + 2] += dz * push;
+          const push = ((minTwoHop - d) / d) * 0.20;
+          const ox = dx * push;
+          const oy = dy * push;
+          const oz = dz * push;
+          p[i3] -= ox;
+          p[i3 + 1] -= oy;
+          p[i3 + 2] -= oz;
+          p[k3] += ox;
+          p[k3 + 1] += oy;
+          p[k3 + 2] += oz;
+          if (absorbRecoil) {
+            pr[i3] -= ox * 0.55;
+            pr[i3 + 1] -= oy * 0.55;
+            pr[i3 + 2] -= oz * 0.55;
+            pr[k3] += ox * 0.55;
+            pr[k3 + 1] += oy * 0.55;
+            pr[k3 + 2] += oz * 0.55;
+          }
         }
       }
     }
@@ -581,6 +595,7 @@ export function createWormBinActor(camera) {
     for (let w = 0; w < WORM_COUNT; w++) {
       const wormA = worms[w];
       const pA = wormA.pos;
+      const prA = wormA.prev;
       const rA = wormA.radius;
 
       for (let i = 0; i < PHYSICS_NODES; i++) {
@@ -604,8 +619,9 @@ export function createWormBinActor(camera) {
 
               const wormB = worms[wB];
               const pB = wormB.pos;
+              const prB = wormB.prev;
               const j3 = j * 3;
-              const minD = (rA + wormB.radius) * 0.96;
+              const minD = (rA + wormB.radius) * 0.92;
 
               const dx = pB[j3] - ax;
               const dy = pB[j3 + 1] - ay;
@@ -614,7 +630,7 @@ export function createWormBinActor(camera) {
               if (d2 >= minD * minD) continue;
 
               const d = Math.sqrt(d2) || 1e-4;
-              const overlap = (minD - d) * 0.4;
+              const overlap = (minD - d) * 0.36;
 
               const nx = dx / d;
               const ny = dy / d;
@@ -623,19 +639,26 @@ export function createWormBinActor(camera) {
                 nz = wormB.layer >= wormA.layer ? 0.65 : -0.65;
               }
 
-              pA[i3] -= nx * overlap * 0.8;
-              pA[i3 + 1] -= ny * overlap * 0.8;
-              pA[i3 + 2] -= nz * overlap * 0.95;
+              const sx = nx * overlap * 0.78;
+              const sy = ny * overlap * 0.78;
+              const sz = nz * overlap * 0.92;
 
-              pB[j3] += nx * overlap * 0.8;
-              pB[j3 + 1] += ny * overlap * 0.8;
-              pB[j3 + 2] += nz * overlap * 0.95;
+              pA[i3] -= sx;
+              pA[i3 + 1] -= sy;
+              pA[i3 + 2] -= sz;
+              pB[j3] += sx;
+              pB[j3 + 1] += sy;
+              pB[j3 + 2] += sz;
 
-              if (allowExcitation) {
-                const transfer = Math.max(wormA.excite, wormB.excite) * 0.42;
-                if (transfer > 0.08) {
-                  wormA.excite = Math.max(wormA.excite, transfer);
-                  wormB.excite = Math.max(wormB.excite, transfer);
+              // Absorb 80% of collision shift into prev -> slimy damped contact, ZERO perpetual buzzing!
+              if (absorbRecoil) {
+                prA[i3] -= sx * 0.80;
+                prA[i3 + 1] -= sy * 0.80;
+                prA[i3 + 2] -= sz * 0.80;
+                prB[j3] += sx * 0.80;
+                prB[j3 + 1] += sy * 0.80;
+                prB[j3 + 2] += sz * 0.80;
+                if (overlap > 0.022 && (wormA.excite > 0.08 || wormB.excite > 0.08)) {
                   wormA.dirty = true;
                   wormB.dirty = true;
                 }
@@ -646,24 +669,34 @@ export function createWormBinActor(camera) {
       }
     }
 
-    // 3. Soft tray wall & floor containment
+    // 3. Soft damped tray wall & soil floor containment
     for (let w = 0; w < WORM_COUNT; w++) {
       const worm = worms[w];
+      if (absorbRecoil && !worm.dirty && worm.excite < 0.012) continue;
       const p = worm.pos;
+      const pr = worm.prev;
       const r = worm.radius;
       const maxZ = WALL_HEIGHT - r * 0.5;
       for (let i = 0; i < PHYSICS_NODES; i++) {
         const i3 = i * 3;
-        const [cx, cy] = clampInsideTray(p[i3], p[i3 + 1], r + 0.04);
+        const oldX = p[i3];
+        const oldY = p[i3 + 1];
+        const [cx, cy] = clampInsideTray(oldX, oldY, r + 0.04);
         p[i3] = cx;
         p[i3 + 1] = cy;
-        p[i3 + 2] = clamp(p[i3 + 2] - 0.55 * dt, r * 0.88, maxZ);
+        const newZ = clamp(p[i3 + 2] - 0.45 * dt, r * 0.88, maxZ);
+        if (absorbRecoil) {
+          if (cx !== oldX) pr[i3] = cx;
+          if (cy !== oldY) pr[i3 + 1] = cy;
+          pr[i3 + 2] += (newZ - p[i3 + 2]) * 0.92;
+        }
+        p[i3 + 2] = newZ;
       }
     }
   };
 
-  // Pre-settle resting pile smoothly, then freeze at 0 velocity so worms lie 100% still at rest!
-  for (let step = 0; step < 36; step++) {
+  // Gentle 16-step pre-settle keeps lush coiled S-curves intact while separating overlaps cleanly
+  for (let step = 0; step < 16; step++) {
     resolveWormPileStep(0.016, false);
   }
   for (let w = 0; w < WORM_COUNT; w++) {
@@ -1055,12 +1088,13 @@ export function createWormBinActor(camera) {
           if (d2 > maxDisp2) maxDisp2 = d2;
         }
 
-        if (worm.excite < 0.004 && maxDisp2 < 1e-7 && !worm.dirty) {
+        if (worm.excite < 0.012 && maxDisp2 < 4e-6 && !worm.dirty) {
           continue;
         }
         anyActive = true;
 
-        const damp = 0.86;
+        // Heavy slimy viscous damping on damp earth (settles cleanly in ~0.8-1.2s, never jitters endlessly!)
+        const damp = Math.pow(0.045, clampedDt * 2.4); // ~0.62 at 60fps, framerate-independent!
 
         for (let i = 0; i < PHYSICS_NODES; i++) {
           const i3 = i * 3;
@@ -1072,28 +1106,35 @@ export function createWormBinActor(camera) {
           let vy = (cy - pr[i3 + 1]) * damp;
           let vz = (cz - pr[i3 + 2]) * damp;
 
+          // Static slime friction deadband stops micro-jitter cold
+          if (vx * vx + vy * vy + vz * vz < 9e-6) {
+            vx = 0;
+            vy = 0;
+            vz = 0;
+          }
+
           pr[i3] = cx;
           pr[i3 + 1] = cy;
           pr[i3 + 2] = cz;
 
-          // Smooth organic lateral flubber wave ONLY while excited by cursor contact!
-          const ne = Math.max(worm.excite * 0.65, worm.nodeExcite[i]);
-          if (ne > 0.01 && i > 0 && i < PHYSICS_NODES - 1) {
+          // Smooth fleshy flubber squirm ONLY while excited by cursor contact, fading cleanly to 0!
+          const ne = Math.max(worm.excite * 0.55, worm.nodeExcite[i]);
+          if (ne > 0.025 && i > 0 && i < PHYSICS_NODES - 1) {
             const tx = p[i3 + 3] - p[i3 - 3];
             const ty = p[i3 + 4] - p[i3 - 2];
             const tLen = Math.hypot(tx, ty) || 1;
             const perpX = -ty / tLen;
             const perpY = tx / tLen;
-            const wave = Math.sin(simTime * worm.flubberFreq - i * 0.65 + worm.flubberPhase);
-            const flubAmp = ne * 0.019 * Math.sin((i / (PHYSICS_NODES - 1)) * Math.PI);
+            const wave = Math.sin(simTime * worm.flubberFreq - i * 0.55 + worm.flubberPhase);
+            const flubAmp = ne * 0.014 * Math.sin((i / (PHYSICS_NODES - 1)) * Math.PI);
             vx += perpX * wave * flubAmp;
             vy += perpY * wave * flubAmp;
-            vz += Math.cos(simTime * worm.flubberFreq * 0.7 - i * 0.5) * flubAmp * 0.22;
+            vz += Math.cos(simTime * worm.flubberFreq * 0.7 - i * 0.45) * flubAmp * 0.18;
           }
 
           const vMag = Math.hypot(vx, vy, vz);
-          if (vMag > 0.18) {
-            const sc = 0.18 / vMag;
+          if (vMag > 0.15) {
+            const sc = 0.15 / vMag;
             vx *= sc;
             vy *= sc;
             vz *= sc;
@@ -1103,12 +1144,16 @@ export function createWormBinActor(camera) {
           p[i3 + 1] = cy + vy;
           p[i3 + 2] = cz + vz;
 
-          worm.nodeExcite[i] *= Math.exp(-clampedDt * 1.3);
+          // Brisk smooth decay so worms stop writhing ~1s after cursor leaves
+          worm.nodeExcite[i] *= Math.exp(-clampedDt * 3.1);
+          if (worm.nodeExcite[i] < 0.01) worm.nodeExcite[i] = 0;
         }
 
-        worm.excite *= Math.exp(-clampedDt * 0.9);
-        if (worm.excite < 0.004 && maxDisp2 < 2e-7) {
+        worm.excite *= Math.exp(-clampedDt * 2.5);
+        if (worm.excite < 0.012 && maxDisp2 < 8e-6) {
           worm.excite = 0;
+          worm.nodeExcite.fill(0);
+          worm.prev.set(worm.pos);
           worm.dirty = false;
         } else {
           worm.dirty = true;
@@ -1116,13 +1161,13 @@ export function createWormBinActor(camera) {
       }
 
       if (anyActive) {
-        const iterations = 4;
+        const iterations = 3;
         for (let iter = 0; iter < iterations; iter++) {
-          resolveWormPileStep(clampedDt / iterations, iter === 0);
+          resolveWormPileStep(clampedDt / iterations, true);
         }
 
         for (let w = 0; w < WORM_COUNT; w++) {
-          if (worms[w].dirty || worms[w].excite > 0.004) {
+          if (worms[w].dirty || worms[w].excite > 0.012) {
             rebuildWormMesh(w);
           }
         }
