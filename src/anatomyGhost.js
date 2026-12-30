@@ -228,7 +228,7 @@ function buildRiggedLayer(sourceMesh, colorMaterial, { twoPass = false, baseRend
 export async function loadAnatomyGhostActor(url, camera) {
   const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(`Kon anatomiemodel niet laden (${res.status}): ${url}`);
+    throw new Error(`Could not load anatomy model (${res.status}): ${url}`);
   }
   const ab = await res.arrayBuffer();
 
@@ -252,7 +252,7 @@ export async function loadAnatomyGhostActor(url, camera) {
   });
 
   if (!skinSrc || !musclesSrc || !skeletonSrc) {
-    throw new Error('Kon gerigde Skin, Muscles en Skeleton lagen niet vinden in anatomy-layers.glb');
+    throw new Error('Could not find rigged Skin, Muscles, and Skeleton layers in anatomy-layers.glb');
   }
 
   const musclesUniforms = { uGhostGlow: { value: 0 } };

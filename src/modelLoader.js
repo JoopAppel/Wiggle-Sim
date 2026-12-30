@@ -309,7 +309,7 @@ async function parseModelBuffer(arrayBuffer, filename = '') {
         validKeys.find((k) => /\.fbx$/i.test(k));
 
       if (!modelKey) {
-        throw new Error('Geen .fbx, .glb of .gltf model gevonden in dit zip-bestand.');
+        throw new Error('No .fbx, .glb, or .gltf model found inside this zip file.');
       }
 
       const modelBytes = entries[modelKey];
@@ -344,7 +344,7 @@ async function parseModelBuffer(arrayBuffer, filename = '') {
       return gltf.scene;
     }
 
-    throw new Error(`Niet-ondersteund bestandsformaat: ${targetName}`);
+    throw new Error(`Unsupported file format: ${targetName}`);
   } finally {
     if (blobUrls.length > 0) {
       window.setTimeout(revokeAll, 5000);
@@ -494,7 +494,7 @@ function wrapLoadedModel(loadedRoot, camera, options = {}) {
 export async function loadRiggedModelFromUrl(url, camera, options = {}) {
   const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(`Kon model niet laden (${res.status}): ${url}`);
+    throw new Error(`Could not load model (${res.status}): ${url}`);
   }
   const ab = await res.arrayBuffer();
   const root = await parseModelBuffer(ab, url);

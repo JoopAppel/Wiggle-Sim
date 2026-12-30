@@ -8,14 +8,14 @@ import { loadRiggedModelFromUrl } from './modelLoader.js';
 import { loadAnatomyGhostActor } from './anatomyGhost.js';
 import { createPunchingBagActor } from './punchingBag.js';
 import { createWormBinActor } from './wormBin.js';
+import { loadWaterGameActor } from './waterGame.js';
 
 const DEG2RAD = Math.PI / 180;
 
 const MODEL_CATALOG = [
   {
     id: 'banana',
-    name: 'Banaan',
-    subtitle: 'Standaard 3D banaan',
+    name: 'Banana',
     emoji: '🍌',
     type: 'procedural-banana',
     theme: {
@@ -34,8 +34,7 @@ const MODEL_CATALOG = [
   },
   {
     id: 'skelet',
-    name: 'Skelet',
-    subtitle: 'skelet-rigged.zip',
+    name: 'Skeleton',
     emoji: '💀',
     type: 'url',
     url: './skelet-rigged.zip',
@@ -63,7 +62,6 @@ const MODEL_CATALOG = [
   {
     id: 'octopus',
     name: 'Octopus',
-    subtitle: '8 tentakels · kop-anker',
     emoji: '🐙',
     type: 'url',
     url: './models/octopus-rigged.glb',
@@ -92,8 +90,7 @@ const MODEL_CATALOG = [
   },
   {
     id: 'anatomy',
-    name: 'Anatomie',
-    subtitle: 'Huid → spieren → skelet ghost',
+    name: 'Anatomy',
     emoji: '🧬',
     type: 'anatomy-ghost',
     url: './models/anatomy-layers.glb',
@@ -113,8 +110,7 @@ const MODEL_CATALOG = [
   },
   {
     id: 'punching-bag',
-    name: 'Bokszak',
-    subtitle: 'Plafondketting · stugheid-schuiven',
+    name: 'Punching Bag',
     emoji: '🥊',
     type: 'punching-bag',
     hasBagSliders: true,
@@ -134,8 +130,7 @@ const MODEL_CATALOG = [
   },
   {
     id: 'worm-bin',
-    name: 'Wormenbak',
-    subtitle: 'Beweeg door de wormen heen',
+    name: 'Worm Bin',
     emoji: '🪱',
     type: 'worm-bin',
     theme: {
@@ -149,6 +144,26 @@ const MODEL_CATALOG = [
         coolRim: [0x68f0b0, 1.8],
         warmBack: [0xff9075, 2.0],
         frontFill: [0xfff4ed, 0.72],
+      },
+    },
+  },
+  {
+    id: 'water-game',
+    name: 'Water Game',
+    emoji: '🐟',
+    type: 'water-game',
+    url: './models/water-fish.glb',
+    theme: {
+      title: '🐟',
+      themeColor: '#074259',
+      bodyBg: '#0b5c78',
+      backdrop: ['#19a9cc', '#0a4866', '#041421'],
+      lights: {
+        ambient: [0xdcf6ff, 0.65],
+        keyRim: [0xffffff, 3.2],
+        coolRim: [0x4ff5ff, 2.8],
+        warmBack: [0x66ff55, 1.8],
+        frontFill: [0xffffff, 0.82],
       },
     },
   },
@@ -460,14 +475,10 @@ function init() {
       btn.dataset.modelId = entry.id;
       btn.innerHTML = `
         <span class="option-emoji" aria-hidden="true">${entry.emoji}</span>
-        <span class="option-meta">
-          <span class="option-name"></span>
-          <span class="option-sub"></span>
-        </span>
+        <span class="option-name"></span>
         <span class="option-check" aria-hidden="true">✓</span>
       `;
       btn.querySelector('.option-name').textContent = entry.name;
-      btn.querySelector('.option-sub').textContent = entry.subtitle;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         selectModel(entry.id);
@@ -502,6 +513,8 @@ function init() {
           actor = createPunchingBagActor(camera);
         } else if (entry.type === 'worm-bin') {
           actor = createWormBinActor(camera);
+        } else if (entry.type === 'water-game') {
+          actor = await loadWaterGameActor(entry.url, camera);
         } else if (entry.type === 'url') {
           actor = await loadRiggedModelFromUrl(entry.url, camera, entry.loaderOptions || {});
         }
@@ -509,6 +522,7 @@ function init() {
       }
 
       if (activeActor) {
+        if (activeActor.onDeactivate) activeActor.onDeactivate();
         scene.remove(activeActor.group);
       }
 
@@ -533,7 +547,7 @@ function init() {
       }
     } catch (err) {
       console.error('Model load error:', err);
-      showToast(err?.message || 'Kon het 3D model niet laden');
+      showToast(err?.message || 'Could not load 3D model');
     } finally {
       isSwitching = false;
       if (modelBtn) modelBtn.classList.remove('loading');
@@ -625,6 +639,9 @@ function init() {
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
       updateTargetFromClientXY(e.clientX, e.clientY);
+      if (activeActor?.handlePointerDownNdc) {
+        activeActor.handlePointerDownNdc(pointerNdc);
+      }
       if (activeActor?.handlePointerDownWorld) {
         activeActor.handlePointerDownWorld(lastWorldTarget);
       }

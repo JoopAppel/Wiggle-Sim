@@ -1,19 +1,22 @@
-# 🍌 Banana Edition
+# Wiggle Sim
 
-An interactive 3D WebGL banana with spring-bone wiggle physics, golden studio lighting, and a shake-to-splash easter egg — inspired by [🍆.ws](https://xn--gi8h42h.ws/) by [Max van Leeuwen](https://maxvanleeuwen.com).
+An interactive collection of tactile 3D WebGL wiggle & physics toys built with Three.js — originally inspired by [🍆.ws](https://xn--gi8h42h.ws/) by [Max van Leeuwen](https://maxvanleeuwen.com).
 
 ## Live Demo
 
-Once GitHub Pages is deployed: **https://joopappel.github.io/banana-ws/**
+**https://joopappel.github.io/Wiggle-Sim/**
 
-## Features
+## Included Toys
 
-- **Procedural 3D Banana (`Three.js`)**: Glossy 5-ridged Cavendish banana mesh with procedural PBR textures (albedo, roughness, bump) and a 5-bone skeletal rig.
-- **Spring-Bone Wiggle Physics**: Tracks your mouse or finger smoothly across a virtual plane with bouncy, unconditionally stable spring-bone inertia.
-- **Shake-to-Splash Easter Egg (`💦`)**: Shake your cursor (or finger) rapidly and pause to burst 3 glossy blue 3D droplets from the banana's tip.
-- **Studio Backdrop & Lighting**: Aspect-aware golden radial shader backdrop with procedural HDR studio environment reflections and colored rim lights.
-- **Model Switcher (`🍌` / `💀` / `🐙` / `🧬` / `🥊` / `🪱`)**: Click the small round button at the top to switch between the 3D banana, the rigged 3D skeleton (`skelet-rigged.zip`), the 107-bone rigged 3D octopus (`models/octopus-rigged.glb`), the 22-bone 3-layer Anatomy Ghost figure (`models/anatomy-layers.glb`), the ceiling-mounted 3D red leather punching bag (`🥊`) with live stiffness/damping/weight sliders, and the top-down 3D worm bin (`🪱`) where 48 stacked glossy earthworms stay calm until your cursor parts and flubbers through them.
-- **Zero Build Step**: Pure ES modules with vendored Three.js (`r170`), `FBXLoader`, `GLTFLoader`, and `fflate`.
+Use the round icon button at the top to switch between models:
+
+- **🍌 Banana** — Procedural glossy 5-bone spring-wiggle banana with golden studio lighting.
+- **💀 Skeleton** — Rigged Mixamo 3D skeleton with multi-limb spring inertia.
+- **🐙 Octopus** — 107-bone rigged reef octopus grabbed by its head, with 27 flexible head/mantle/brow/cheek/belly bones and 10 bones per tentacle.
+- **🧬 Anatomy** — 3-layer ghost trail figure (22-bone rigged Skin, crimson Muscles, and luminous Skeleton) that reveals its inner anatomy in motion and settles back into pure Skin at rest.
+- **🥊 Punching Bag** — Ceiling-mounted 3D red leather heavy bag on linked chrome chains with live **Stiffness**, **Damping**, and **Weight** sliders.
+- **🪱 Worm Bin** — Top-down 3D specimen tray with 48 stacked, glossy soft-body earthworms that rest still until your cursor parts and flubbers through them.
+- **🐟 Water Game** — Nostalgic 90's handheld water toy with twin yellow push buttons (`Click` or `A`/`D`/`←`/`→`/`Space`) firing bubbly water jets to keep 9 flubbering tropical fish floating high in the tank.
 
 ## Run Locally
 

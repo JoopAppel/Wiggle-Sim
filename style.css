@@ -96,9 +96,9 @@ canvas {
   top: 70px;
   left: 50%;
   transform: translateX(-50%) translateY(-8px) scale(0.96);
-  min-width: 228px;
-  max-width: min(90vw, 290px);
-  padding: 8px;
+  min-width: 196px;
+  max-width: min(90vw, 250px);
+  padding: 7px;
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(0, 0, 0, 0.74);
@@ -131,7 +131,7 @@ canvas {
   font-family: inherit;
   font-size: 14px;
   text-align: left;
-  padding: 9px 11px;
+  padding: 8px 11px;
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -160,25 +160,11 @@ canvas {
   flex-shrink: 0;
 }
 
-.model-option .option-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
 .model-option .option-name {
   font-weight: 500;
   line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.model-option .option-sub {
-  font-size: 11.5px;
-  opacity: 0.62;
-  line-height: 1.25;
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
