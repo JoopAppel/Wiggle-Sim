@@ -49,92 +49,92 @@ function cloneSkinnedHierarchy(source) {
  * sends a fluid, banking wave down the entire V-formation.
  */
 const BIRD_SPECS = [
-  // Row 1 — Lead bird
+  // Row 1 — Lead bird (largest, foreground)
   {
     row: 0,
     parentIndices: null,
-    offset: new THREE.Vector3(0.0, -0.58, 1.05),
-    wingspan: 2.05,
-    stiffness: 210,
-    damping: 21.5,
+    offset: new THREE.Vector3(0.0, -0.95, 1.25),
+    wingspan: 3.35,
+    stiffness: 78,
+    damping: 14.5,
     phaseOffset: 0.0,
-    flapRateMul: 1.0,
-    wanderFreqX: 0.95,
-    wanderFreqY: 1.25,
-    wanderAmp: 0.045,
+    flapRateMul: 0.94,
+    wanderFreqX: 0.55,
+    wanderFreqY: 0.72,
+    wanderAmp: 0.055,
     zDrag: 0.0,
   },
-  // Row 2 — 2 Wingmen
+  // Row 2 — 2 Wingmen (large, mid-ground)
   {
     row: 1,
     parentIndices: [0],
-    offset: new THREE.Vector3(-1.46, 0.66, -1.35),
-    wingspan: 1.88,
-    stiffness: 88,
-    damping: 10.8,
+    offset: new THREE.Vector3(-1.95, 1.05, -1.55),
+    wingspan: 2.45,
+    stiffness: 40,
+    damping: 9.6,
     phaseOffset: 0.34,
-    flapRateMul: 1.04,
-    wanderFreqX: 1.12,
-    wanderFreqY: 1.48,
-    wanderAmp: 0.085,
-    zDrag: 0.055,
+    flapRateMul: 1.02,
+    wanderFreqX: 0.64,
+    wanderFreqY: 0.84,
+    wanderAmp: 0.09,
+    zDrag: 0.06,
   },
   {
     row: 1,
     parentIndices: [0],
-    offset: new THREE.Vector3(1.46, 0.66, -1.35),
-    wingspan: 1.88,
-    stiffness: 88,
-    damping: 10.8,
+    offset: new THREE.Vector3(1.95, 1.05, -1.55),
+    wingspan: 2.45,
+    stiffness: 40,
+    damping: 9.6,
     phaseOffset: 0.63,
     flapRateMul: 0.97,
-    wanderFreqX: 1.04,
-    wanderFreqY: 1.37,
-    wanderAmp: 0.085,
-    zDrag: 0.055,
+    wanderFreqX: 0.60,
+    wanderFreqY: 0.78,
+    wanderAmp: 0.09,
+    zDrag: 0.06,
   },
-  // Row 3 — 3 Trailing birds
+  // Row 3 — 3 Trailing birds (smaller, background)
   {
     row: 2,
     parentIndices: [1],
-    offset: new THREE.Vector3(-1.38, 0.64, -1.35),
-    wingspan: 1.72,
-    stiffness: 56,
-    damping: 8.6,
+    offset: new THREE.Vector3(-1.45, 0.92, -1.45),
+    wingspan: 1.68,
+    stiffness: 26,
+    damping: 7.6,
     phaseOffset: 0.16,
-    flapRateMul: 1.06,
-    wanderFreqX: 1.26,
-    wanderFreqY: 1.54,
-    wanderAmp: 0.115,
-    zDrag: 0.085,
+    flapRateMul: 1.08,
+    wanderFreqX: 0.72,
+    wanderFreqY: 0.88,
+    wanderAmp: 0.11,
+    zDrag: 0.09,
   },
   {
     row: 2,
     parentIndices: [1, 2],
-    offset: new THREE.Vector3(0.0, 0.80, -1.42),
-    wingspan: 1.72,
-    stiffness: 52,
-    damping: 8.3,
+    offset: new THREE.Vector3(0.0, 1.08, -1.55),
+    wingspan: 1.68,
+    stiffness: 24,
+    damping: 7.4,
     phaseOffset: 0.81,
-    flapRateMul: 0.95,
-    wanderFreqX: 0.88,
-    wanderFreqY: 1.62,
-    wanderAmp: 0.105,
-    zDrag: 0.095,
+    flapRateMul: 0.99,
+    wanderFreqX: 0.52,
+    wanderFreqY: 0.92,
+    wanderAmp: 0.10,
+    zDrag: 0.10,
   },
   {
     row: 2,
     parentIndices: [2],
-    offset: new THREE.Vector3(1.38, 0.64, -1.35),
-    wingspan: 1.72,
-    stiffness: 56,
-    damping: 8.6,
+    offset: new THREE.Vector3(1.45, 0.92, -1.45),
+    wingspan: 1.68,
+    stiffness: 26,
+    damping: 7.6,
     phaseOffset: 0.49,
-    flapRateMul: 1.03,
-    wanderFreqX: 1.19,
-    wanderFreqY: 1.43,
-    wanderAmp: 0.115,
-    zDrag: 0.085,
+    flapRateMul: 1.05,
+    wanderFreqX: 0.68,
+    wanderFreqY: 0.82,
+    wanderAmp: 0.11,
+    zDrag: 0.09,
   },
 ];
 
@@ -148,7 +148,7 @@ function createWindWisps(count = 26) {
   const mat = new THREE.MeshBasicMaterial({
     color: 0xeaf7ff,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.16,
     depthWrite: false,
   });
 
@@ -169,8 +169,8 @@ function createWindWisps(count = 26) {
       x: (r1 * 2 - 1) * 7.2,
       y: (r2 * 2 - 1) * 4.4,
       z: (r3 * 2 - 1) * 6.5,
-      speed: 7.5 + r1 * 5.0,
-      length: 0.9 + r2 * 1.4,
+      speed: 2.8 + r1 * 2.2,
+      length: 0.8 + r2 * 1.1,
     });
   }
 
@@ -294,7 +294,7 @@ export async function loadBirdFlockActor(url, camera) {
       pitch: 0.14,
       yaw: 0,
       flapPhase: spec.phaseOffset,
-      flapSpeed: 8.4 * spec.flapRateMul,
+      flapSpeed: 4.5 * spec.flapRateMul,
     };
   });
 
@@ -339,7 +339,7 @@ export async function loadBirdFlockActor(url, camera) {
 
     setResponsiveScale(aspect) {
       // Ensure full 1-2-3 V-formation fits comfortably on both widescreen and mobile portrait
-      const s = aspect < 1.15 ? clamp(aspect / 1.15, 0.46, 1.0) : 1.0;
+      const s = aspect < 1.25 ? clamp(aspect / 1.25, 0.44, 1.0) : 1.0;
       flockFrame.scale.setScalar(s);
     },
 
@@ -363,13 +363,13 @@ export async function loadBirdFlockActor(url, camera) {
     },
 
     giveEntranceImpulse() {
-      // Graceful swoop-in bank from slightly lower-left so the V-flock immediately feels airborne
-      birds[0].vel.set(3.2, 2.4, 0.6);
-      birds[1].vel.set(1.8, 1.5, -0.4);
-      birds[2].vel.set(2.2, 1.2, -0.4);
-      birds[3].vel.set(0.8, 0.9, -0.8);
-      birds[4].vel.set(1.0, 0.8, -0.8);
-      birds[5].vel.set(1.1, 0.7, -0.8);
+      // Calm, graceful glide-in from slightly lower-left
+      birds[0].vel.set(1.6, 1.2, 0.3);
+      birds[1].vel.set(0.9, 0.8, -0.2);
+      birds[2].vel.set(1.1, 0.6, -0.2);
+      birds[3].vel.set(0.4, 0.5, -0.4);
+      birds[4].vel.set(0.5, 0.4, -0.4);
+      birds[5].vel.set(0.6, 0.4, -0.4);
     },
 
     update(dt) {
@@ -422,7 +422,7 @@ export async function loadBirdFlockActor(url, camera) {
           b.vel.z += az * subDt;
 
           // Safety clamp against extreme cursor teleportation
-          const maxSpd = 26;
+          const maxSpd = 14;
           const spdSq = b.vel.lengthSq();
           if (spdSq > maxSpd * maxSpd) {
             b.vel.multiplyScalar(maxSpd / Math.sqrt(spdSq));
@@ -432,8 +432,8 @@ export async function loadBirdFlockActor(url, camera) {
         }
       }
 
-      // 2. Update aerodynamic banking, pitching, yawing, and reactive wing-flapping per bird
-      const smoothAlpha = Math.min(11 * safeDt, 1);
+      // 2. Update aerodynamic banking, pitching, yawing, and calm wing-flapping per bird
+      const smoothAlpha = Math.min(6.5 * safeDt, 1);
 
       for (let i = 0; i < birds.length; i++) {
         const b = birds[i];
@@ -444,14 +444,14 @@ export async function loadBirdFlockActor(url, camera) {
 
         b.smoothVelX += (b.vel.x - b.smoothVelX) * smoothAlpha;
         b.smoothVelY += (b.vel.y - b.smoothVelY) * smoothAlpha;
-        b.smoothAccelX += (instAccelX - b.smoothAccelX) * Math.min(8 * safeDt, 1);
+        b.smoothAccelX += (instAccelX - b.smoothAccelX) * Math.min(5 * safeDt, 1);
 
-        // Wing-flap playback speed speeds up when climbing or maneuvering rapidly, slows into a glide on descent
+        // Calm soaring wingbeat: ~0.9 flaps/sec at cruise, gently picking up on climbs/turns
         const lateralEffort = Math.hypot(b.smoothVelX, Math.max(0, b.smoothVelY));
-        const climbBoost = clamp(b.smoothVelY * 1.15, -3.2, 5.2);
-        const speedBoost = clamp(lateralEffort * 0.55, 0, 5.5);
-        const targetFlapRate = clamp((8.4 + climbBoost + speedBoost) * s.flapRateMul, 4.4, 16.5);
-        b.flapSpeed += (targetFlapRate - b.flapSpeed) * Math.min(6 * safeDt, 1);
+        const climbBoost = clamp(b.smoothVelY * 0.62, -1.6, 2.8);
+        const speedBoost = clamp(lateralEffort * 0.28, 0, 2.8);
+        const targetFlapRate = clamp((4.5 + climbBoost + speedBoost) * s.flapRateMul, 2.6, 8.8);
+        b.flapSpeed += (targetFlapRate - b.flapSpeed) * Math.min(4 * safeDt, 1);
 
         if (b.mixer) {
           b.mixer.update(safeDt * b.flapSpeed);
@@ -459,27 +459,28 @@ export async function loadBirdFlockActor(url, camera) {
         }
 
         // Aerodynamic wingbeat bob: slight upward lift on the downstroke!
-        // In the GLB clip, downstroke peaks around phase ~0.50..0.75
-        const flapBobY = Math.sin((b.flapPhase - 0.35) * Math.PI * 2) * 0.068;
-        const flapPitchPulse = Math.cos((b.flapPhase - 0.35) * Math.PI * 2) * 0.032;
+        // Larger birds get slightly deeper buoyant wingbeat lift
+        const bobScale = s.wingspan / 2.0;
+        const flapBobY = Math.sin((b.flapPhase - 0.35) * Math.PI * 2) * 0.072 * bobScale;
+        const flapPitchPulse = Math.cos((b.flapPhase - 0.35) * Math.PI * 2) * 0.028;
 
         // Aerodynamic angles (bird faces +Z toward camera):
         //  - Moving right (+X) banks the bird's +X wing down (-rotZ) and yaws nose gently right (+rotY)
         //  - Climbing (+Y) pitches beak up (-rotX); diving (-Y) pitches beak down (+rotX)
         //  - Base slight downward tilt (+0.14 rad ≈ 8°) shows both front face/beak and sleek upper wings
         const targetRoll = clamp(
-          -(b.smoothVelX * 0.072 + b.smoothAccelX * 0.011),
-          -0.88,
-          0.88
+          -(b.smoothVelX * 0.095 + b.smoothAccelX * 0.015),
+          -0.82,
+          0.82
         );
         const targetPitch = clamp(
-          0.14 - b.smoothVelY * 0.068 + flapPitchPulse,
-          -0.52,
-          0.62
+          0.14 - b.smoothVelY * 0.085 + flapPitchPulse,
+          -0.48,
+          0.56
         );
-        const targetYaw = clamp(b.smoothVelX * 0.042, -0.45, 0.45);
+        const targetYaw = clamp(b.smoothVelX * 0.055, -0.42, 0.42);
 
-        const rotAlpha = Math.min(12 * safeDt, 1);
+        const rotAlpha = Math.min(6.5 * safeDt, 1);
         b.roll += (targetRoll - b.roll) * rotAlpha;
         b.pitch += (targetPitch - b.pitch) * rotAlpha;
         b.yaw += (targetYaw - b.yaw) * rotAlpha;
