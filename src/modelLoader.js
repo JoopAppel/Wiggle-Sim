@@ -15,18 +15,41 @@ function getSpringParamsForBone(parentBone, childBone, isSingleChain) {
     return { stiffness: 520, damping: 18, maxAngle: 0.85 };
   }
 
-  // Octopus fleshy upper body / mantle dome chain: Mantle_0 -> Mantle_4
-  // Juicy, squishy jiggle through the bulbous dome while keeping the rounded crown cohesive
+  // Octopus fleshy upper body / mantle dome spine: Mantle_0 -> Mantle_4
   const mantleMatch = parentBone.name.match(/^Mantle_(\d+)$/i);
   if (mantleMatch) {
     const seg = parseInt(mantleMatch[1], 10);
     const mantleCurve = [
-      { stiffness: 330, damping: 12, maxAngle: 0.36 },
-      { stiffness: 290, damping: 11, maxAngle: 0.42 },
-      { stiffness: 350, damping: 14, maxAngle: 0.38 },
-      { stiffness: 480, damping: 20, maxAngle: 0.30 },
+      { stiffness: 290, damping: 10.5, maxAngle: 0.40 },
+      { stiffness: 250, damping: 9.5, maxAngle: 0.44 },
+      { stiffness: 310, damping: 12.0, maxAngle: 0.38 },
+      { stiffness: 420, damping: 16.0, maxAngle: 0.30 },
     ];
     return mantleCurve[Math.min(seg, mantleCurve.length - 1)];
+  }
+
+  // Mantle side lobes (lateral jello squish) & top crown crest
+  if (/^Mantle[LR]_\d+$/i.test(parentBone.name)) {
+    return { stiffness: 290, damping: 11.0, maxAngle: 0.36 };
+  }
+  if (/^Crown_\d+$/i.test(parentBone.name)) {
+    return { stiffness: 310, damping: 11.5, maxAngle: 0.34 };
+  }
+
+  // Eye/brow stalks: lively organic bobble with controlled angle so eyes stay natural
+  if (/^Brow[LR]_\d+$/i.test(parentBone.name)) {
+    return { stiffness: 360, damping: 13.0, maxAngle: 0.25 };
+  }
+
+  // Front forehead webbing hood, fleshy side cheeks, and soft underbelly
+  if (/^HoodF_\d+$/i.test(parentBone.name)) {
+    return { stiffness: 320, damping: 12.0, maxAngle: 0.32 };
+  }
+  if (/^Cheek[LR]_\d+$/i.test(parentBone.name)) {
+    return { stiffness: 340, damping: 12.5, maxAngle: 0.30 };
+  }
+  if (/^Belly_\d+$/i.test(parentBone.name)) {
+    return { stiffness: 340, damping: 12.5, maxAngle: 0.28 };
   }
 
   // Tentacle chains: T1_0 -> T1_1 -> ... -> T1_9
