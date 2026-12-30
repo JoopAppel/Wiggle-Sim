@@ -5,6 +5,7 @@ import { createRiggedBanana } from './bananaModel.js';
 import { WiggleBone } from './wiggleBone.js';
 import { createDropletSplash } from './droplets.js';
 import { loadRiggedModelFromUrl } from './modelLoader.js';
+import { loadAnatomyGhostActor } from './anatomyGhost.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -84,6 +85,27 @@ const MODEL_CATALOG = [
         coolRim: [0x14f1ff, 4.2],
         warmBack: [0xff6b35, 3.0],
         frontFill: [0xfff2e8, 0.95],
+      },
+    },
+  },
+  {
+    id: 'anatomy',
+    name: 'Anatomie',
+    subtitle: 'Huid → spieren → skelet ghost',
+    emoji: '🧬',
+    type: 'anatomy-ghost',
+    url: './models/anatomy-layers.glb',
+    theme: {
+      title: '🧬',
+      themeColor: '#360a18',
+      bodyBg: '#470d20',
+      backdrop: ['#8f1833', '#2e0917', '#0a0308'],
+      lights: {
+        ambient: [0xffe6e6, 0.62],
+        keyRim: [0xffd8c2, 4.2],
+        coolRim: [0x38e8ff, 3.8],
+        warmBack: [0xff2e54, 3.6],
+        frontFill: [0xfff6f0, 0.92],
       },
     },
   },
@@ -390,6 +412,8 @@ function init() {
       if (!actor) {
         if (entry.type === 'procedural-banana') {
           actor = createBananaActor(camera);
+        } else if (entry.type === 'anatomy-ghost') {
+          actor = await loadAnatomyGhostActor(entry.url, camera);
         } else if (entry.type === 'url') {
           actor = await loadRiggedModelFromUrl(entry.url, camera, entry.loaderOptions || {});
         }
