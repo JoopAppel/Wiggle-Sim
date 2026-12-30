@@ -6,6 +6,7 @@ import { WiggleBone } from './wiggleBone.js';
 import { createDropletSplash } from './droplets.js';
 import { loadRiggedModelFromUrl } from './modelLoader.js';
 import { loadAnatomyGhostActor } from './anatomyGhost.js';
+import { createPunchingBagActor } from './punchingBag.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -106,6 +107,27 @@ const MODEL_CATALOG = [
         coolRim: [0x38e8ff, 3.8],
         warmBack: [0xff2e54, 3.6],
         frontFill: [0xfff6f0, 0.92],
+      },
+    },
+  },
+  {
+    id: 'punching-bag',
+    name: 'Bokszak',
+    subtitle: 'Plafondketting · stugheid-schuiven',
+    emoji: '🥊',
+    type: 'punching-bag',
+    hasBagSliders: true,
+    theme: {
+      title: '🥊',
+      themeColor: '#3d070a',
+      bodyBg: '#4d0a0e',
+      backdrop: ['#9e141b', '#36070b', '#0a0203'],
+      lights: {
+        ambient: [0xffeae6, 0.72],
+        keyRim: [0xfff0d6, 4.4],
+        coolRim: [0x38e5ff, 3.0],
+        warmBack: [0xff2a36, 3.6],
+        frontFill: [0xfff6f2, 1.05],
       },
     },
   },
@@ -312,6 +334,47 @@ function init() {
   const modelMenu = document.getElementById('model-menu');
   const modelListEl = document.getElementById('model-list');
   const toastEl = document.getElementById('toast');
+  const bagControlsEl = document.getElementById('bag-controls');
+  const sliderStiffness = document.getElementById('slider-stiffness');
+  const sliderDamping = document.getElementById('slider-damping');
+  const sliderWeight = document.getElementById('slider-weight');
+  const valStiffness = document.getElementById('val-stiffness');
+  const valDamping = document.getElementById('val-damping');
+  const valWeight = document.getElementById('val-weight');
+
+  const syncBagSliders = (visible, actor) => {
+    if (!bagControlsEl) return;
+    bagControlsEl.classList.toggle('visible', Boolean(visible));
+    bagControlsEl.setAttribute('aria-hidden', String(!visible));
+    if (visible && actor?.getParams) {
+      const p = actor.getParams();
+      if (sliderStiffness) sliderStiffness.value = String(Math.round(p.stiffness * 100));
+      if (sliderDamping) sliderDamping.value = String(Math.round(p.damping * 100));
+      if (sliderWeight) sliderWeight.value = String(Math.round(p.weight * 100));
+      if (valStiffness) valStiffness.textContent = `${Math.round(p.stiffness * 100)}%`;
+      if (valDamping) valDamping.textContent = `${Math.round(p.damping * 100)}%`;
+      if (valWeight) valWeight.textContent = `${Math.round(p.weight * 100)}%`;
+    }
+  };
+
+  if (bagControlsEl) {
+    bagControlsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    bagControlsEl.addEventListener('pointermove', (e) => e.stopPropagation());
+  }
+
+  const bindSlider = (inputEl, valEl, key) => {
+    if (!inputEl) return;
+    inputEl.addEventListener('input', () => {
+      const pct = Number(inputEl.value);
+      if (valEl) valEl.textContent = `${pct}%`;
+      if (activeActor?.setParam) {
+        activeActor.setParam(key, pct / 100);
+      }
+    });
+  };
+  bindSlider(sliderStiffness, valStiffness, 'stiffness');
+  bindSlider(sliderDamping, valDamping, 'damping');
+  bindSlider(sliderWeight, valWeight, 'weight');
 
   let toastTimer = null;
   const showToast = (msg) => {
@@ -414,6 +477,8 @@ function init() {
           actor = createBananaActor(camera);
         } else if (entry.type === 'anatomy-ghost') {
           actor = await loadAnatomyGhostActor(entry.url, camera);
+        } else if (entry.type === 'punching-bag') {
+          actor = createPunchingBagActor(camera);
         } else if (entry.type === 'url') {
           actor = await loadRiggedModelFromUrl(entry.url, camera, entry.loaderOptions || {});
         }
@@ -435,6 +500,7 @@ function init() {
       activeActor.giveEntranceImpulse();
 
       applyTheme(entry, immediate);
+      syncBagSliders(entry.hasBagSliders, activeActor);
       renderModelMenu();
 
       if (immediate) {
@@ -483,7 +549,9 @@ function init() {
   let shakeArmed = false;
 
   const isUiTarget = (el) =>
-    el && el.closest && Boolean(el.closest('#model-btn, #model-menu, #popup, #more-info'));
+    el &&
+    el.closest &&
+    Boolean(el.closest('#model-btn, #model-menu, #popup, #more-info, #bag-controls'));
 
   const updateTargetFromClientXY = (clientX, clientY) => {
     pointerNdc.x = (clientX / window.innerWidth) * 2 - 1;
@@ -534,10 +602,21 @@ function init() {
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
       updateTargetFromClientXY(e.clientX, e.clientY);
+      if (activeActor?.handlePointerDownWorld) {
+        activeActor.handlePointerDownWorld(lastWorldTarget);
+      }
+    }
+  };
+
+  const handlePointerUp = () => {
+    if (activeActor?.handlePointerUp) {
+      activeActor.handlePointerUp();
     }
   };
 
   window.addEventListener('pointermove', handlePointerMove, { passive: true });
+  window.addEventListener('pointerup', handlePointerUp, { passive: true });
+  window.addEventListener('pointercancel', handlePointerUp, { passive: true });
   renderer.domElement.addEventListener('pointerdown', handlePointerDown, { passive: false });
 
   window.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });

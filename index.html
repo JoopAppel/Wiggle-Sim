@@ -44,6 +44,30 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
+  <div id="bag-controls" aria-label="Bokszak instellingen" aria-hidden="true">
+    <label class="bag-slider-row" for="slider-stiffness">
+      <span class="bag-slider-header">
+        <span>Stugheid</span>
+        <span id="val-stiffness" class="bag-slider-val">55%</span>
+      </span>
+      <input id="slider-stiffness" type="range" min="0" max="100" value="55" step="1">
+    </label>
+    <label class="bag-slider-row" for="slider-damping">
+      <span class="bag-slider-header">
+        <span>Demping</span>
+        <span id="val-damping" class="bag-slider-val">35%</span>
+      </span>
+      <input id="slider-damping" type="range" min="0" max="100" value="35" step="1">
+    </label>
+    <label class="bag-slider-row" for="slider-weight">
+      <span class="bag-slider-header">
+        <span>Gewicht</span>
+        <span id="val-weight" class="bag-slider-val">45%</span>
+      </span>
+      <input id="slider-weight" type="range" min="0" max="100" value="45" step="1">
+    </label>
+  </div>
+
   <div id="more-info" role="button" tabindex="0" aria-label="More info"><u>???</u></div>
 
   <div id="popup" role="dialog" aria-modal="false" aria-label="Credits">
