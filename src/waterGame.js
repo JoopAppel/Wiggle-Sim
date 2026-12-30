@@ -495,10 +495,10 @@ export async function loadWaterGameActor(url, camera) {
     holder.add(mesh);
     fishGroup.add(holder);
 
-    // Start fish nicely spread out in mid-upper water so they gently drift down right as it opens!
-    const fx = lerp(tankBounds.minX + 0.15, tankBounds.maxX - 0.15, (i + 0.5) / FISH_COUNT);
-    const fy = lerp(tankBounds.minY + 0.5, tankBounds.maxY - 0.25, rng());
-    const fz = lerp(tankBounds.minZ + 0.08, tankBounds.maxZ - 0.08, rng());
+    // Spread fish naturally across the full width, height, and depth of the taller tank
+    const fx = lerp(tankBounds.minX + 0.1, tankBounds.maxX - 0.1, (i + 0.5) / FISH_COUNT);
+    const fy = lerp(tankBounds.minY + 0.25, tankBounds.maxY - 0.2, ((i * 0.6180339) % 1));
+    const fz = lerp(tankBounds.minZ + 0.06, tankBounds.maxZ - 0.06, rng());
     const facingRight = i % 2 === 0;
 
     holder.position.set(fx, fy, fz);
@@ -508,17 +508,23 @@ export async function loadWaterGameActor(url, camera) {
       mesh,
       uniforms,
       scale,
-      radius: 0.26 * scale,
+      radius: 0.28 * scale,
       pos: new THREE.Vector3(fx, fy, fz),
-      vel: new THREE.Vector3((rng() - 0.5) * 0.4, 0.3 + rng() * 0.4, (rng() - 0.5) * 0.2),
+      vel: new THREE.Vector3((rng() - 0.5) * 1.1, (rng() - 0.5) * 0.8, (rng() - 0.5) * 0.4),
       yaw: facingRight ? 0 : Math.PI,
       targetYaw: facingRight ? 0 : Math.PI,
       pitch: 0,
       roll: 0,
       rollVel: 0,
       flubberEnergy: 0.45,
-      swimSpeed: 7.5 + rng() * 3.5,
-      buoyancyOffset: (rng() - 0.5) * 0.26, // slight natural density difference per fish
+      swimSpeed: 7.0 + rng() * 4.0,
+      // Distinct density & jet response per fish so they spread vertically instead of rising as one clump!
+      buoyancyOffset: lerp(-0.46, 0.42, (i + 0.5) / FISH_COUNT) + (rng() - 0.5) * 0.16,
+      liftScale: 0.72 + rng() * 0.64,
+      wanderPhase: rng() * Math.PI * 2,
+      wanderFreqX: 0.55 + rng() * 0.75,
+      wanderFreqY: 0.4 + rng() * 0.55,
+      wanderBiasX: (i % 2 === 0 ? 1 : -1) * (0.28 + rng() * 0.35),
     });
   }
 
@@ -600,20 +606,29 @@ export async function loadWaterGameActor(url, camera) {
     toyKickVelY -= 0.40 * burstMultiplier;
     meniscusRipple = Math.min(1.0, meniscusRipple + 0.45 * burstMultiplier);
 
-    // Push nearby fish strongly upward through the taller water tank & excite their flubbering tails!
+    // Push nearby fish upward with a lively fanning plume & turbulent swirl so the school scatters across the whole tank!
     for (const f of fishes) {
       const dx = f.pos.x - nozzleX;
       const dy = Math.max(0, f.pos.y - tankBounds.bottomY);
-      const horizFalloff = Math.exp(-(dx * dx) / (2 * 1.55 * 1.55));
-      const vertFalloff = 1.0 / (1.0 + dy * 0.26);
-      const impact = (0.28 + 0.92 * horizFalloff) * vertFalloff * burstMultiplier;
+      const horizFalloff = Math.exp(-(dx * dx) / (2 * 1.45 * 1.45));
+      const vertFalloff = 1.0 / (1.0 + dy * 0.28);
+      const impact = (0.16 + 1.05 * horizFalloff) * vertFalloff * burstMultiplier * f.liftScale;
 
-      f.vel.y += (4.3 + rng() * 1.5) * impact;
-      f.vel.x += (inward * (1.25 + rng() * 0.85) + dx * 0.35) * impact;
-      f.vel.z += (rng() - 0.5) * 1.4 * impact;
+      // Fan fish outward from the jet center (left of nozzle -> pushed left, right of nozzle -> pushed right)
+      // plus gentle top vortex circulation and per-fish chaotic swirl so they don't clump in the middle!
+      const fanDir = Math.abs(dx) > 0.12 ? Math.sign(dx) : rng() < 0.5 ? -1 : 1;
+      const topSpread = clamp((f.pos.y - tankBounds.bottomY) / 3.8, 0, 1);
+      const swirlX =
+        fanDir * (0.95 + rng() * 1.35) +
+        inward * (0.55 - topSpread * 0.95) +
+        (rng() - 0.5) * 1.6;
+
+      f.vel.y += (3.6 + rng() * 2.1) * impact;
+      f.vel.x += swirlX * impact;
+      f.vel.z += (rng() - 0.5) * 1.9 * impact;
 
       f.flubberEnergy = Math.min(1.6, f.flubberEnergy + 1.05 * impact);
-      f.rollVel += (rng() - 0.5) * 5.5 * impact;
+      f.rollVel += (rng() - 0.5) * 6.0 * impact;
     }
   };
 
@@ -855,19 +870,25 @@ export async function loadWaterGameActor(url, camera) {
       for (let i = 0; i < FISH_COUNT; i++) {
         const f = fishes[i];
 
-        // Gentle underwater sinking gravity (keeps them slowly descending unless you pump the buttons!)
-        const gravity = -1.68 + f.buoyancyOffset;
+        // Gentle underwater sinking gravity (varied per fish so they layer vertically!)
+        const gravity = -1.62 + f.buoyancyOffset;
         f.vel.y += gravity * clampedDt;
 
-        // Subtle lazy underwater side drift while aloft
-        if (f.pos.y > tankBounds.minY + 0.12) {
-          f.vel.x += Math.sin(simTime * 1.8 + i * 1.7) * 0.22 * clampedDt;
+        // Independent lazy swimming wander in all directions so fish drift apart organically
+        if (f.pos.y > tankBounds.minY + 0.08) {
+          const wx =
+            Math.sin(simTime * f.wanderFreqX + f.wanderPhase) * 0.85 +
+            Math.cos(simTime * 0.33 + i * 2.1) * f.wanderBiasX;
+          const wy = Math.sin(simTime * f.wanderFreqY + f.wanderPhase * 1.3) * 0.35;
+          const wz = Math.cos(simTime * 0.7 + i * 1.9) * 0.22;
+          f.vel.x += wx * clampedDt;
+          f.vel.y += wy * clampedDt;
+          f.vel.z += wz * clampedDt;
         }
 
         // Viscous underwater drag
         f.vel.multiplyScalar(waterDrag);
 
-        // Clamp speed so fish stay fluid and playful
         const spd = f.vel.length();
         if (spd > 6.5) f.vel.multiplyScalar(6.5 / spd);
 
@@ -876,32 +897,34 @@ export async function loadWaterGameActor(url, camera) {
         // Soft acrylic tank wall, floor & water-surface bounce
         if (f.pos.x < tankBounds.minX) {
           f.pos.x = tankBounds.minX;
-          f.vel.x = Math.abs(f.vel.x) * 0.45 + 0.15;
+          f.vel.x = Math.abs(f.vel.x) * 0.52 + 0.25;
         } else if (f.pos.x > tankBounds.maxX) {
           f.pos.x = tankBounds.maxX;
-          f.vel.x = -Math.abs(f.vel.x) * 0.45 - 0.15;
+          f.vel.x = -Math.abs(f.vel.x) * 0.52 - 0.25;
         }
 
         if (f.pos.y < tankBounds.minY) {
           f.pos.y = tankBounds.minY;
-          f.vel.y = Math.abs(f.vel.y) * 0.22;
-          f.vel.x *= 0.85;
+          f.vel.y = Math.abs(f.vel.y) * 0.24;
+          f.vel.x *= 0.88;
         } else if (f.pos.y > tankBounds.maxY) {
           f.pos.y = tankBounds.maxY;
-          f.vel.y = -Math.abs(f.vel.y) * 0.35;
+          f.vel.y = -Math.abs(f.vel.y) * 0.42;
+          // Fan sideways along the top surface instead of bunching at the top center!
+          f.vel.x += (f.pos.x >= 0 ? 1 : -1) * 0.35;
           meniscusRipple = Math.min(1.0, meniscusRipple + 0.15);
         }
 
         if (f.pos.z < tankBounds.minZ) {
           f.pos.z = tankBounds.minZ;
-          f.vel.z = Math.abs(f.vel.z) * 0.4;
+          f.vel.z = Math.abs(f.vel.z) * 0.45;
         } else if (f.pos.z > tankBounds.maxZ) {
           f.pos.z = tankBounds.maxZ;
-          f.vel.z = -Math.abs(f.vel.z) * 0.4;
+          f.vel.z = -Math.abs(f.vel.z) * 0.45;
         }
       }
 
-      // Soft fish-to-fish underwater collisions so the 9 fish bump & tumble past each other cleanly
+      // Generous personal-space separation + soft collisions so the 9 fish spread out instead of clumping!
       for (let i = 0; i < FISH_COUNT; i++) {
         for (let j = i + 1; j < FISH_COUNT; j++) {
           const a = fishes[i];
@@ -909,24 +932,39 @@ export async function loadWaterGameActor(url, camera) {
           const dx = b.pos.x - a.pos.x;
           const dy = b.pos.y - a.pos.y;
           const dz = b.pos.z - a.pos.z;
-          const minD = (a.radius + b.radius) * 1.45;
           const d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 < minD * minD && d2 > 1e-6) {
+
+          // Wide gentle personal-space steering field keeps the school gracefully spaced out
+          const comfortD = (a.radius + b.radius) * 2.9;
+          if (d2 < comfortD * comfortD && d2 > 1e-6) {
             const d = Math.sqrt(d2);
-            const push = (minD - d) * 0.45;
             const nx = dx / d;
             const ny = dy / d;
             const nz = dz / d;
-            a.pos.x -= nx * push;
-            a.pos.y -= ny * push;
-            a.pos.z -= nz * push;
-            b.pos.x += nx * push;
-            b.pos.y += ny * push;
-            b.pos.z += nz * push;
-            a.vel.x -= nx * push * 1.8;
-            a.vel.y -= ny * push * 1.8;
-            b.vel.x += nx * push * 1.8;
-            b.vel.y += ny * push * 1.8;
+
+            const softRepel = ((comfortD - d) / comfortD) * 2.4 * clampedDt;
+            a.vel.x -= nx * softRepel;
+            a.vel.y -= ny * softRepel * 0.85;
+            a.vel.z -= nz * softRepel * 0.6;
+            b.vel.x += nx * softRepel;
+            b.vel.y += ny * softRepel * 0.85;
+            b.vel.z += nz * softRepel * 0.6;
+
+            // Direct physical body separation
+            const hardD = (a.radius + b.radius) * 1.65;
+            if (d < hardD) {
+              const push = (hardD - d) * 0.48;
+              a.pos.x -= nx * push;
+              a.pos.y -= ny * push;
+              a.pos.z -= nz * push;
+              b.pos.x += nx * push;
+              b.pos.y += ny * push;
+              b.pos.z += nz * push;
+              a.vel.x -= nx * push * 2.2;
+              a.vel.y -= ny * push * 2.2;
+              b.vel.x += nx * push * 2.2;
+              b.vel.y += ny * push * 2.2;
+            }
           }
         }
       }
