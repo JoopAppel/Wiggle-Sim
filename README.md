@@ -17,6 +17,7 @@ Use the round icon button at the top to switch between models:
 - **🥊 Punching Bag** — Ceiling-mounted 3D red leather heavy bag on linked chrome chains with live **Stiffness**, **Damping**, and **Weight** sliders.
 - **🪱 Worm Bin** — Top-down 3D specimen tray with 48 stacked, glossy soft-body earthworms that rest still until your cursor parts and flubbers through them.
 - **🐟 Water Game** — Nostalgic 90's handheld water toy with twin yellow push buttons (`Click` or `A`/`D`/`←`/`→`/`Space`) firing bubbly water jets to keep 9 flubbering tropical fish floating high in the tank.
+- **🐦 Bird Flock** — Front-facing 1-2-3 V-formation of 6 animated low-poly birds whose rows trail, bank, pitch, and speed up their wingbeats as you steer them through the sky.
 
 ## Run Locally
 

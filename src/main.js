@@ -9,6 +9,7 @@ import { loadAnatomyGhostActor } from './anatomyGhost.js';
 import { createPunchingBagActor } from './punchingBag.js';
 import { createWormBinActor } from './wormBin.js';
 import { loadWaterGameActor } from './waterGame.js';
+import { loadBirdFlockActor } from './birdFlock.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -164,6 +165,26 @@ const MODEL_CATALOG = [
         coolRim: [0x4ff5ff, 2.8],
         warmBack: [0x66ff55, 1.8],
         frontFill: [0xffffff, 0.82],
+      },
+    },
+  },
+  {
+    id: 'bird-flock',
+    name: 'Bird Flock',
+    emoji: '🐦',
+    type: 'bird-flock',
+    url: './models/bird-animated.glb',
+    theme: {
+      title: '🐦',
+      themeColor: '#0e3c78',
+      bodyBg: '#16529c',
+      backdrop: ['#56b8ff', '#1b64b8', '#081e47'],
+      lights: {
+        ambient: [0xdff3ff, 0.96],
+        keyRim: [0xfff6dc, 3.6],
+        coolRim: [0x6ce3ff, 2.4],
+        warmBack: [0xffe49e, 2.0],
+        frontFill: [0xffffff, 1.35],
       },
     },
   },
@@ -515,6 +536,8 @@ function init() {
           actor = createWormBinActor(camera);
         } else if (entry.type === 'water-game') {
           actor = await loadWaterGameActor(entry.url, camera);
+        } else if (entry.type === 'bird-flock') {
+          actor = await loadBirdFlockActor(entry.url, camera);
         } else if (entry.type === 'url') {
           actor = await loadRiggedModelFromUrl(entry.url, camera, entry.loaderOptions || {});
         }
