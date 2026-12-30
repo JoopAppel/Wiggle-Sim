@@ -12,7 +12,7 @@ Once GitHub Pages is deployed: **https://joopappel.github.io/banana-ws/**
 - **Spring-Bone Wiggle Physics**: Tracks your mouse or finger smoothly across a virtual plane with bouncy, unconditionally stable spring-bone inertia.
 - **Shake-to-Splash Easter Egg (`💦`)**: Shake your cursor (or finger) rapidly and pause to burst 3 glossy blue 3D droplets from the banana's tip.
 - **Studio Backdrop & Lighting**: Aspect-aware golden radial shader backdrop with procedural HDR studio environment reflections and colored rim lights.
-- **Model Switcher (`🍌` / `💀` / `🐙` / `🧬`)**: Click the small round button at the top to switch between the 3D banana, the rigged 3D skeleton (`skelet-rigged.zip`), the 107-bone rigged 3D octopus (`models/octopus-rigged.glb`), and the 3-layer Anatomy Ghost figure (`models/anatomy-layers.glb`: solid Skin at rest with crimson Muscles and luminous Skeleton trailing behind in motion).
+- **Model Switcher (`🍌` / `💀` / `🐙` / `🧬`)**: Click the small round button at the top to switch between the 3D banana, the rigged 3D skeleton (`skelet-rigged.zip`), the 107-bone rigged 3D octopus (`models/octopus-rigged.glb`), and the 3-layer Anatomy Ghost figure (`models/anatomy-layers.glb`: all 3 layers rigged with 22 humanoid bones for subtle limb sway, showing solid Skin at rest with crimson Muscles and luminous Skeleton trailing behind in motion).
 - **Zero Build Step**: Pure ES modules with vendored Three.js (`r170`), `FBXLoader`, `GLTFLoader`, and `fflate`.
 
 ## Run Locally

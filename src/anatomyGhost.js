@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { WiggleBone } from './wiggleBone.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -49,85 +50,180 @@ class SpringVec3 {
 }
 
 /**
- * Enhances a material with parabolic elastic body bend (shared across depth pre-pass & color pass)
- * plus optional luminous Fresnel ghost rim glow for the trailing Muscles & Skeleton layers.
+ * Adds luminous Fresnel ghost rim glow to the trailing Muscles & Skeleton materials.
  */
-function enhanceLayerMaterial(material, uniforms, fresnelColorHex = null) {
+function addGhostFresnel(material, uniforms, fresnelColorHex) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uBend = uniforms.uBend;
     shader.uniforms.uGhostGlow = uniforms.uGhostGlow;
-    if (fresnelColorHex) {
-      shader.uniforms.uFresnelColor = { value: new THREE.Color(fresnelColorHex) };
-    }
+    shader.uniforms.uFresnelColor = { value: new THREE.Color(fresnelColorHex) };
 
-    shader.vertexShader = shader.vertexShader
+    shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform vec2 uBend;`
+        uniform float uGhostGlow;
+        uniform vec3 uFresnelColor;`
       )
       .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        float ny = clamp(transformed.y / 1.95, -1.0, 1.0);
-        float arc = ny * ny;
-        transformed.x += uBend.x * arc;
-        transformed.z += uBend.y * arc;`
+        '#include <dithering_fragment>',
+        `vec3 vDir = normalize(vViewPosition);
+        float fres = pow(1.0 - clamp(abs(dot(normalize(normal), vDir)), 0.0, 1.0), 2.2);
+        gl_FragColor.rgb += uFresnelColor * fres * (0.45 + 0.65 * uGhostGlow);
+        #include <dithering_fragment>`
       );
-
-    if (fresnelColorHex) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform float uGhostGlow;
-          uniform vec3 uFresnelColor;`
-        )
-        .replace(
-          '#include <dithering_fragment>',
-          `vec3 vDir = normalize(vViewPosition);
-          float fres = pow(1.0 - clamp(abs(dot(normalize(normal), vDir)), 0.0, 1.0), 2.2);
-          gl_FragColor.rgb += uFresnelColor * fres * (0.45 + 0.65 * uGhostGlow);
-          #include <dithering_fragment>`
-        );
-    }
   };
-  material.customProgramCacheKey = () =>
-    fresnelColorHex ? `anatomy-ghost-${fresnelColorHex}` : 'anatomy-bend-only';
+  material.customProgramCacheKey = () => `anatomy-fresnel-${fresnelColorHex}`;
 }
 
 /**
- * Creates a clean two-pass ghost group (depth pre-pass + translucent shaded pass) so
- * transparent trailing anatomy layers never show messy self-overlapping backfaces.
+ * Subtle, graceful limb & spine spring parameters scaled slightly per ghost layer
+ * so arms, hands, legs, feet, and head sway lightly and naturally in motion.
  */
-function createGhostLayerGroup(sourceMesh, colorMaterial, uniforms, baseRenderOrder) {
-  const holder = new THREE.Group();
+function getSubtleLimbParams(parentBoneName, stiffnessScale) {
+  const n = parentBoneName.toLowerCase();
+  let base;
+  if (n.startsWith('spine')) {
+    base = { stiffness: 680, damping: 28, maxAngle: 0.14 };
+  } else if (n.startsWith('chest')) {
+    base = { stiffness: 640, damping: 26, maxAngle: 0.14 };
+  } else if (n.startsWith('neck')) {
+    base = { stiffness: 520, damping: 21, maxAngle: 0.18 };
+  } else if (n.startsWith('head')) {
+    base = { stiffness: 480, damping: 20, maxAngle: 0.18 };
+  } else if (n.startsWith('upperarm')) {
+    base = { stiffness: 450, damping: 18.5, maxAngle: 0.25 };
+  } else if (n.startsWith('forearm')) {
+    base = { stiffness: 390, damping: 16.5, maxAngle: 0.29 };
+  } else if (n.startsWith('hand')) {
+    base = { stiffness: 370, damping: 15.5, maxAngle: 0.22 };
+  } else if (n.startsWith('thigh')) {
+    base = { stiffness: 510, damping: 21.5, maxAngle: 0.20 };
+  } else if (n.startsWith('shin')) {
+    base = { stiffness: 430, damping: 18.5, maxAngle: 0.25 };
+  } else if (n.startsWith('foot')) {
+    base = { stiffness: 410, damping: 17.5, maxAngle: 0.18 };
+  } else {
+    base = { stiffness: 520, damping: 22, maxAngle: 0.18 };
+  }
 
-  const depthMat = new THREE.MeshBasicMaterial({
-    colorWrite: false,
-    depthWrite: true,
-    depthTest: true,
-  });
-  enhanceLayerMaterial(depthMat, uniforms, null);
-
-  const depthMesh = new THREE.Mesh(sourceMesh.geometry, depthMat);
-  depthMesh.frustumCulled = false;
-  depthMesh.renderOrder = baseRenderOrder;
-
-  const visualMesh = new THREE.Mesh(sourceMesh.geometry, colorMaterial);
-  visualMesh.frustumCulled = false;
-  visualMesh.renderOrder = baseRenderOrder + 1;
-
-  holder.add(depthMesh);
-  holder.add(visualMesh);
-  return { holder, depthMesh, visualMesh };
+  // Keep damping proportional to sqrt(stiffnessScale) so bounce feel stays smooth and graceful
+  const dampScale = Math.sqrt(stiffnessScale);
+  return {
+    stiffness: base.stiffness * stiffnessScale,
+    damping: base.damping * dampScale,
+    maxAngle: base.maxAngle * (1 + (1 - stiffnessScale) * 0.45),
+  };
 }
 
 /**
- * Loads the 3 aligned anatomical layers (Skin, Muscles, Skeleton) from models/anatomy-layers.glb
- * and creates an interactive ghost-trail actor:
+ * Clones a clean independent Skeleton + SkinnedMesh rig for one anatomy layer
+ * (sharing the exact same Skeleton across depth pre-pass & visible ghost pass when two-pass).
+ */
+function buildRiggedLayer(sourceMesh, colorMaterial, { twoPass = false, baseRenderOrder = 10, stiffnessScale = 1.0 }) {
+  const carrier = new THREE.Group();
+
+  const origSkeleton = sourceMesh.skeleton;
+  const origRootBone =
+    origSkeleton.bones.find((b) => !b.parent || !b.parent.isBone) || origSkeleton.bones[0];
+
+  // Deep-clone bone tree & reconstruct Skeleton in exact original bone index order
+  const clonedRootBone = origRootBone.clone(true);
+  const boneByName = new Map();
+  clonedRootBone.traverse((o) => {
+    if (o.isBone) {
+      o.userData.restQuaternion = o.quaternion.clone();
+      boneByName.set(o.name, o);
+    }
+  });
+
+  const clonedBones = origSkeleton.bones.map((origB) => boneByName.get(origB.name));
+  const clonedInverses = origSkeleton.boneInverses.map((inv) => inv.clone());
+  const layerSkeleton = new THREE.Skeleton(clonedBones, clonedInverses);
+
+  carrier.add(clonedRootBone);
+
+  const bindMatrix = sourceMesh.bindMatrix.clone();
+
+  if (twoPass) {
+    const depthMat = new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: true,
+      depthTest: true,
+    });
+    const depthMesh = new THREE.SkinnedMesh(sourceMesh.geometry, depthMat);
+    depthMesh.frustumCulled = false;
+    depthMesh.renderOrder = baseRenderOrder;
+    depthMesh.bind(layerSkeleton, bindMatrix);
+    carrier.add(depthMesh);
+  }
+
+  const visualMesh = new THREE.SkinnedMesh(sourceMesh.geometry, colorMaterial);
+  visualMesh.frustumCulled = false;
+  visualMesh.renderOrder = twoPass ? baseRenderOrder + 1 : baseRenderOrder;
+  visualMesh.bind(layerSkeleton, bindMatrix);
+  carrier.add(visualMesh);
+
+  // Wire conflict-free WiggleBones across Spine, Chest, Neck, Head, Arms, Hands, Thighs, Shins, Feet
+  const wiggleBones = [];
+  const drivenParents = [];
+
+  const queue = [clonedRootBone];
+  while (queue.length > 0) {
+    const bone = queue.shift();
+    const boneChildren = bone.children.filter((c) => c.isBone && c.position.lengthSq() > 1e-6);
+    for (const c of boneChildren) queue.push(c);
+
+    if (boneChildren.length === 0) continue;
+    // Pelvis (root) has 3 outgoing branches (Spine, ThighL, ThighR) -> kept anchored on carrier
+    if (bone === clonedRootBone && boneChildren.length > 1) continue;
+
+    let primaryChild = boneChildren[0];
+    if (boneChildren.length > 1) {
+      // On Chest (children: Neck, UpperArmL, UpperArmR), drive Chest from Neck so arms swing independently
+      const neckChild = boneChildren.find((c) => /neck|head|spine/i.test(c.name));
+      if (neckChild) primaryChild = neckChild;
+    }
+
+    const params = getSubtleLimbParams(bone.name, stiffnessScale);
+    wiggleBones.push(new WiggleBone(primaryChild, params));
+    drivenParents.push(bone);
+  }
+
+  return {
+    carrier,
+    visualMesh,
+    rootBone: clonedRootBone,
+    wiggleBones,
+    drivenParents,
+
+    resetBones() {
+      for (let i = 0; i < drivenParents.length; i++) {
+        drivenParents[i].quaternion.copy(drivenParents[i].userData.restQuaternion);
+      }
+      carrier.updateMatrixWorld(true);
+      for (let i = 0; i < wiggleBones.length; i++) {
+        wiggleBones[i].reset();
+      }
+    },
+
+    updateBones(dt) {
+      for (let i = 0; i < drivenParents.length; i++) {
+        drivenParents[i].quaternion.copy(drivenParents[i].userData.restQuaternion);
+      }
+      carrier.updateMatrixWorld(true);
+      for (let i = 0; i < wiggleBones.length; i++) {
+        wiggleBones[i].update(dt);
+      }
+    },
+  };
+}
+
+/**
+ * Loads the 3 aligned & rigged anatomical layers (Skin, Muscles, Skeleton) from models/anatomy-layers.glb
+ * and creates an interactive ghost-trail actor where EVERY layer's limbs & head also sway lightly in motion:
  *   - At rest: ONLY clean sculpted Skin is visible
- *   - On motion: Crimson Muscles trail behind Skin, and luminous Skeleton trails behind Muscles!
+ *   - On motion: Crimson Muscles trail behind Skin, luminous Skeleton trails behind Muscles,
+ *     and arms, hands, legs, feet, spine & head sway gently on all 3 layers!
  */
 export async function loadAnatomyGhostActor(url, camera) {
   const res = await fetch(url);
@@ -141,12 +237,14 @@ export async function loadAnatomyGhostActor(url, camera) {
     gltfLoader.parse(ab, '', resolve, reject);
   });
 
+  gltf.scene.updateMatrixWorld(true);
+
   let skinSrc = null;
   let musclesSrc = null;
   let skeletonSrc = null;
 
   gltf.scene.traverse((obj) => {
-    if (!obj.isMesh) return;
+    if (!obj.isSkinnedMesh) return;
     const n = obj.name.toLowerCase();
     if (n.includes('skin')) skinSrc = obj;
     else if (n.includes('muscle')) musclesSrc = obj;
@@ -154,24 +252,13 @@ export async function loadAnatomyGhostActor(url, camera) {
   });
 
   if (!skinSrc || !musclesSrc || !skeletonSrc) {
-    throw new Error('Kon Skin, Muscles en Skeleton lagen niet vinden in anatomy-layers.glb');
+    throw new Error('Kon gerigde Skin, Muscles en Skeleton lagen niet vinden in anatomy-layers.glb');
   }
 
-  // Per-layer shader uniforms
-  const skinUniforms = {
-    uBend: { value: new THREE.Vector2(0, 0) },
-    uGhostGlow: { value: 0 },
-  };
-  const musclesUniforms = {
-    uBend: { value: new THREE.Vector2(0, 0) },
-    uGhostGlow: { value: 0 },
-  };
-  const skeletonUniforms = {
-    uBend: { value: new THREE.Vector2(0, 0) },
-    uGhostGlow: { value: 0 },
-  };
+  const musclesUniforms = { uGhostGlow: { value: 0 } };
+  const skeletonUniforms = { uGhostGlow: { value: 0 } };
 
-  // Layer 0: Skin — sleek solid satin alabaster-skin sculpture
+  // Layer 0: Skin — solid satin alabaster-skin sculpture with subtle limb sway
   const skinMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#e6c8b5'),
     roughness: 0.34,
@@ -184,16 +271,13 @@ export async function loadAnatomyGhostActor(url, camera) {
     sheenRoughness: 0.45,
     sheenColor: new THREE.Color('#ffe0cc'),
   });
-  enhanceLayerMaterial(skinMat, skinUniforms, null);
+  const skinLayer = buildRiggedLayer(skinSrc, skinMat, {
+    twoPass: false,
+    baseRenderOrder: 10,
+    stiffnessScale: 1.0,
+  });
 
-  const skinMesh = new THREE.Mesh(skinSrc.geometry, skinMat);
-  skinMesh.frustumCulled = false;
-  skinMesh.renderOrder = 10;
-
-  const skinCarrier = new THREE.Group();
-  skinCarrier.add(skinMesh);
-
-  // Layer 1: Muscles — glowing translucent anatomical crimson écorché ghost
+  // Layer 1: Muscles — glowing translucent crimson écorché ghost with slightly looser limb sway
   const musclesMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#c91c2e'),
     roughness: 0.28,
@@ -209,14 +293,15 @@ export async function loadAnatomyGhostActor(url, camera) {
     depthWrite: false,
     depthFunc: THREE.LessEqualDepth,
   });
-  enhanceLayerMaterial(musclesMat, musclesUniforms, '#ff3d5a');
+  addGhostFresnel(musclesMat, musclesUniforms, '#ff3d5a');
+  const musclesLayer = buildRiggedLayer(musclesSrc, musclesMat, {
+    twoPass: true,
+    baseRenderOrder: 11,
+    stiffnessScale: 0.86,
+  });
+  musclesLayer.carrier.visible = false;
 
-  const musclesLayer = createGhostLayerGroup(musclesSrc, musclesMat, musclesUniforms, 11);
-  const musclesCarrier = new THREE.Group();
-  musclesCarrier.add(musclesLayer.holder);
-  musclesCarrier.visible = false;
-
-  // Layer 2: Skeleton — luminous ethereal ivory-cyan X-ray bone ghost
+  // Layer 2: Skeleton — luminous ivory-cyan X-ray bone ghost with ethereal drifting limb sway
   const skeletonMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#eef6ff'),
     roughness: 0.26,
@@ -232,20 +317,19 @@ export async function loadAnatomyGhostActor(url, camera) {
     depthWrite: false,
     depthFunc: THREE.LessEqualDepth,
   });
-  enhanceLayerMaterial(skeletonMat, skeletonUniforms, '#8cebff');
-
-  const skeletonLayer = createGhostLayerGroup(skeletonSrc, skeletonMat, skeletonUniforms, 13);
-  const skeletonCarrier = new THREE.Group();
-  skeletonCarrier.add(skeletonLayer.holder);
-  skeletonCarrier.visible = false;
+  addGhostFresnel(skeletonMat, skeletonUniforms, '#8cebff');
+  const skeletonLayer = buildRiggedLayer(skeletonSrc, skeletonMat, {
+    twoPass: true,
+    baseRenderOrder: 13,
+    stiffnessScale: 0.74,
+  });
+  skeletonLayer.carrier.visible = false;
 
   const rootGroup = new THREE.Group();
-  rootGroup.add(skinCarrier);
-  rootGroup.add(musclesCarrier);
-  rootGroup.add(skeletonCarrier);
+  rootGroup.add(skinLayer.carrier);
+  rootGroup.add(musclesLayer.carrier);
+  rootGroup.add(skeletonLayer.carrier);
 
-  // Staggered spring-damper hierarchy:
-  // Skin leads swiftly -> Muscles trail behind -> Skeleton trails deepest!
   const targetLocalPos = new THREE.Vector3();
   const skinPos = new THREE.Vector3();
   const prevSkinPos = new THREE.Vector3();
@@ -254,7 +338,6 @@ export async function loadAnatomyGhostActor(url, camera) {
   const musclesSpring = new SpringVec3(145, 14.0);
   const skeletonSpring = new SpringVec3(74, 10.0);
 
-  // Elastic tilt/bend springs for subtle organic sway on each layer
   const skinTilt = new THREE.Vector2();
   const musclesTilt = new THREE.Vector2();
   const skeletonTilt = new THREE.Vector2();
@@ -269,8 +352,8 @@ export async function loadAnatomyGhostActor(url, camera) {
   const orientLayer = (carrier, tiltVec) => {
     carrier.lookAt(camera.position);
     carrier.rotateX(-8 * DEG2RAD);
-    carrier.rotateZ(THREE.MathUtils.clamp(-tiltVec.x * 0.042, -0.34, 0.34));
-    carrier.rotateX(THREE.MathUtils.clamp(tiltVec.y * 0.026, -0.22, 0.22));
+    carrier.rotateZ(THREE.MathUtils.clamp(-tiltVec.x * 0.036, -0.28, 0.28));
+    carrier.rotateX(THREE.MathUtils.clamp(tiltVec.y * 0.022, -0.18, 0.18));
   };
 
   return {
@@ -289,28 +372,30 @@ export async function loadAnatomyGhostActor(url, camera) {
       skinPos.copy(targetLocalPos);
       prevSkinPos.copy(targetLocalPos);
       skinVel.set(0, 0, 0);
-      skinCarrier.position.copy(skinPos);
+      skinLayer.carrier.position.copy(skinPos);
 
       musclesSpring.reset(skinPos);
       skeletonSpring.reset(skinPos);
-      musclesCarrier.position.copy(skinPos);
-      skeletonCarrier.position.copy(skinPos);
+      musclesLayer.carrier.position.copy(skinPos);
+      skeletonLayer.carrier.position.copy(skinPos);
 
       skinTilt.set(0, 0);
       musclesTilt.set(0, 0);
       skeletonTilt.set(0, 0);
-      skinUniforms.uBend.value.set(0, 0);
-      musclesUniforms.uBend.value.set(0, 0);
-      skeletonUniforms.uBend.value.set(0, 0);
 
-      orientLayer(skinCarrier, skinTilt);
-      orientLayer(musclesCarrier, musclesTilt);
-      orientLayer(skeletonCarrier, skeletonTilt);
+      orientLayer(skinLayer.carrier, skinTilt);
+      orientLayer(musclesLayer.carrier, musclesTilt);
+      orientLayer(skeletonLayer.carrier, skeletonTilt);
+
+      rootGroup.updateMatrixWorld(true);
+      skinLayer.resetBones();
+      musclesLayer.resetBones();
+      skeletonLayer.resetBones();
 
       musclesMat.opacity = 0;
       skeletonMat.opacity = 0;
-      musclesCarrier.visible = false;
-      skeletonCarrier.visible = false;
+      musclesLayer.carrier.visible = false;
+      skeletonLayer.carrier.visible = false;
     },
 
     setTargetWorld(worldPos) {
@@ -320,25 +405,27 @@ export async function loadAnatomyGhostActor(url, camera) {
     },
 
     giveEntranceImpulse() {
-      // Teasing 1-second ghost reveal right when selected, then settles cleanly back into pure Skin!
+      // Teasing 1-second ghost reveal + subtle limb sway right on load
       musclesSpring.vel.set(-3.4, 0.4, 0);
       skeletonSpring.vel.set(-5.6, 0.6, 0);
+      for (const wb of skinLayer.wiggleBones) {
+        wb.velocity.set(1.2, -0.3, 0.2);
+      }
     },
 
     update(dt) {
       const clampedDt = Math.min(Math.max(dt, 0.0001), 0.05);
 
-      // 1. Skin smoothly leads cursor
+      // 1. Skin leads smoothly with cursor
       prevSkinPos.copy(skinPos);
       skinPos.lerp(targetLocalPos, Math.min(18 * clampedDt, 1));
       skinVel.subVectors(skinPos, prevSkinPos).divideScalar(clampedDt);
-      skinCarrier.position.copy(skinPos);
+      skinLayer.carrier.position.copy(skinPos);
 
-      // 2. Step Muscles & Skeleton springs chasing Skin
+      // 2. Muscles & Skeleton chase Skin with staggered spring inertia
       musclesSpring.step(skinPos, clampedDt);
       skeletonSpring.step(skinPos, clampedDt);
 
-      // Slight clean depth stagger backward along camera view ray so layers never z-fight
       camera.getWorldDirection(camForward);
       rotMat.setFromMatrix4(rootGroup.matrixWorld).invert();
       localCamBack.copy(camForward).applyMatrix3(rotMat).normalize();
@@ -346,59 +433,45 @@ export async function loadAnatomyGhostActor(url, camera) {
       const sepM = musclesSpring.pos.distanceTo(skinPos);
       const sepS = skeletonSpring.pos.distanceTo(skinPos);
 
-      // Compute velocity/separation-driven ghost opacity (0 when still -> vivid ghost trail when moving!)
       const muscleAlpha = smoothstep(0.025, 0.38, sepM) * 0.88;
       const skeletonAlpha = smoothstep(0.04, 0.58, sepS) * 0.84;
 
-      // Subtle Z-depth push only while visible so layers stack crisply Skin -> Muscles -> Skeleton
       musclesGoal.copy(musclesSpring.pos).addScaledVector(localCamBack, 0.08 * (muscleAlpha / 0.88));
       skeletonGoal.copy(skeletonSpring.pos).addScaledVector(localCamBack, 0.17 * (skeletonAlpha / 0.84));
-      musclesCarrier.position.copy(musclesGoal);
-      skeletonCarrier.position.copy(skeletonGoal);
+      musclesLayer.carrier.position.copy(musclesGoal);
+      skeletonLayer.carrier.position.copy(skeletonGoal);
 
-      // 3. Smooth reactive lean & elastic vertex bend per layer
-      const tiltAlphaS = Math.min(10 * clampedDt, 1);
-      const tiltAlphaM = Math.min(7.5 * clampedDt, 1);
-      const tiltAlphaK = Math.min(5.5 * clampedDt, 1);
+      // 3. Subtle body lean per layer
+      skinTilt.x += (skinVel.x - skinTilt.x) * Math.min(10 * clampedDt, 1);
+      skinTilt.y += (skinVel.y - skinTilt.y) * Math.min(10 * clampedDt, 1);
+      musclesTilt.x += (musclesSpring.vel.x - musclesTilt.x) * Math.min(7.5 * clampedDt, 1);
+      musclesTilt.y += (musclesSpring.vel.y - musclesTilt.y) * Math.min(7.5 * clampedDt, 1);
+      skeletonTilt.x += (skeletonSpring.vel.x - skeletonTilt.x) * Math.min(5.5 * clampedDt, 1);
+      skeletonTilt.y += (skeletonSpring.vel.y - skeletonTilt.y) * Math.min(5.5 * clampedDt, 1);
 
-      skinTilt.x += (skinVel.x - skinTilt.x) * tiltAlphaS;
-      skinTilt.y += (skinVel.y - skinTilt.y) * tiltAlphaS;
-      musclesTilt.x += (musclesSpring.vel.x - musclesTilt.x) * tiltAlphaM;
-      musclesTilt.y += (musclesSpring.vel.y - musclesTilt.y) * tiltAlphaM;
-      skeletonTilt.x += (skeletonSpring.vel.x - skeletonTilt.x) * tiltAlphaK;
-      skeletonTilt.y += (skeletonSpring.vel.y - skeletonTilt.y) * tiltAlphaK;
+      orientLayer(skinLayer.carrier, skinTilt);
+      orientLayer(musclesLayer.carrier, musclesTilt);
+      orientLayer(skeletonLayer.carrier, skeletonTilt);
 
-      orientLayer(skinCarrier, skinTilt);
-      orientLayer(musclesCarrier, musclesTilt);
-      orientLayer(skeletonCarrier, skeletonTilt);
+      // 4. Solve subtle limb & spine WiggleBones independently for all 3 layers!
+      rootGroup.updateMatrixWorld(true);
+      skinLayer.updateBones(clampedDt);
+      musclesLayer.updateBones(clampedDt);
+      skeletonLayer.updateBones(clampedDt);
 
-      // Elastic parabolic bend in local shader space
-      skinUniforms.uBend.value.set(
-        THREE.MathUtils.clamp(-skinTilt.x * 0.018, -0.24, 0.24),
-        THREE.MathUtils.clamp(skinTilt.y * 0.012, -0.16, 0.16)
-      );
-      musclesUniforms.uBend.value.set(
-        THREE.MathUtils.clamp(-musclesTilt.x * 0.022, -0.30, 0.30),
-        THREE.MathUtils.clamp(musclesTilt.y * 0.015, -0.20, 0.20)
-      );
-      skeletonUniforms.uBend.value.set(
-        THREE.MathUtils.clamp(-skeletonTilt.x * 0.026, -0.36, 0.36),
-        THREE.MathUtils.clamp(skeletonTilt.y * 0.018, -0.24, 0.24)
-      );
-
-      // 4. Update ghost visibility & Fresnel intensity
+      // 5. Update ghost opacity & Fresnel rim intensity
       musclesMat.opacity = muscleAlpha;
       musclesUniforms.uGhostGlow.value = muscleAlpha;
-      musclesCarrier.visible = muscleAlpha > 0.008;
+      musclesLayer.carrier.visible = muscleAlpha > 0.008;
 
       skeletonMat.opacity = skeletonAlpha;
       skeletonUniforms.uGhostGlow.value = skeletonAlpha;
-      skeletonCarrier.visible = skeletonAlpha > 0.008;
+      skeletonLayer.carrier.visible = skeletonAlpha > 0.008;
     },
 
     getSplashAnchor(outVec) {
       rootGroup.updateMatrixWorld(true);
-      skinCarrier.getWorldPosition(outVec);
+      skinLayer.carrier.getWorldPosition(outVec);
       outVec.y += 1.35 * rootGroup.scale.x;
       return outVec;
     },
