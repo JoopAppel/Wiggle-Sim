@@ -7,6 +7,7 @@ import { createDropletSplash } from './droplets.js';
 import { loadRiggedModelFromUrl } from './modelLoader.js';
 import { loadAnatomyGhostActor } from './anatomyGhost.js';
 import { createPunchingBagActor } from './punchingBag.js';
+import { createWormBinActor } from './wormBin.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -128,6 +129,26 @@ const MODEL_CATALOG = [
         coolRim: [0x38e5ff, 3.0],
         warmBack: [0xff2a36, 3.6],
         frontFill: [0xfff6f2, 1.05],
+      },
+    },
+  },
+  {
+    id: 'worm-bin',
+    name: 'Wormenbak',
+    subtitle: 'Beweeg door de wormen heen',
+    emoji: '🪱',
+    type: 'worm-bin',
+    theme: {
+      title: '🪱',
+      themeColor: '#1a2912',
+      bodyBg: '#223618',
+      backdrop: ['#4c702e', '#1f3014', '#080d05'],
+      lights: {
+        ambient: [0xeaf0e0, 0.65],
+        keyRim: [0xfff0d4, 3.0],
+        coolRim: [0x68f0b0, 1.8],
+        warmBack: [0xff9075, 2.0],
+        frontFill: [0xfff4ed, 0.72],
       },
     },
   },
@@ -479,6 +500,8 @@ function init() {
           actor = await loadAnatomyGhostActor(entry.url, camera);
         } else if (entry.type === 'punching-bag') {
           actor = createPunchingBagActor(camera);
+        } else if (entry.type === 'worm-bin') {
+          actor = createWormBinActor(camera);
         } else if (entry.type === 'url') {
           actor = await loadRiggedModelFromUrl(entry.url, camera, entry.loaderOptions || {});
         }
