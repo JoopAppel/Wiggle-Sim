@@ -31,20 +31,11 @@ function createRetroBackDecalTexture() {
 
   // Subtle translucent aqua-tinted water gradient on the back acrylic sheet
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, 'rgba(190, 245, 255, 0.22)');
-  grad.addColorStop(0.55, 'rgba(140, 228, 255, 0.16)');
-  grad.addColorStop(1, 'rgba(90, 200, 240, 0.24)');
+  grad.addColorStop(0, 'rgba(190, 245, 255, 0.20)');
+  grad.addColorStop(0.55, 'rgba(140, 228, 255, 0.14)');
+  grad.addColorStop(1, 'rgba(90, 200, 240, 0.22)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
-
-  // Retro "WATER GAME" title printed across upper back acrylic wall
-  ctx.save();
-  ctx.font = '700 84px Georgia, "Times New Roman", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-  ctx.fillText('WATER GAME', w * 0.5, h * 0.14);
-  ctx.restore();
 
   // Subtle 90's water-splash / bubble-star decal graphics around the background
   const drawSplash = (cx, cy, r) => {
@@ -190,36 +181,36 @@ function buildWaterToyCasing() {
     envMapIntensity: 1.4,
   });
 
-  // Tank interior coordinates (centered around y = +0.55)
-  const tankW = 3.56;
-  const tankH = 3.24;
-  const tankD = 1.16;
-  const tankCenterY = 0.62;
-  const tankBottomY = tankCenterY - tankH / 2; // -1.00
-  const tankTopY = tankCenterY + tankH / 2;    // +2.24
+  // Generous clear water tank coordinates with a slimmer bottom base for maximum water space
+  const tankW = 3.92;
+  const tankH = 4.12;
+  const tankD = 1.18;
+  const tankBottomY = -1.52;
+  const tankTopY = tankBottomY + tankH; // +2.60
+  const tankCenterY = (tankBottomY + tankTopY) * 0.5; // +0.54
 
-  // 1. Chunky trapezoidal neon-green base (y = -2.38 .. -0.96)
+  // 1. Slimmer trapezoidal neon-green base (y = -2.42 .. -1.50)
   const baseShape = new THREE.Shape();
-  const bwTop = 2.02;
-  const bwBot = 2.24;
-  const bh = 1.44;
-  const r = 0.22;
+  const bwTop = 2.16;
+  const bwBot = 2.34;
+  const bh = 0.92;
+  const r = 0.18;
   baseShape.moveTo(-bwBot + r, 0);
   baseShape.lineTo(bwBot - r, 0);
-  baseShape.quadraticCurveTo(bwBot, 0, bwBot - 0.03, r);
-  baseShape.lineTo(bwTop + 0.03, bh - r);
+  baseShape.quadraticCurveTo(bwBot, 0, bwBot - 0.02, r);
+  baseShape.lineTo(bwTop + 0.02, bh - r);
   baseShape.quadraticCurveTo(bwTop, bh, bwTop - r, bh);
   baseShape.lineTo(-bwTop + r, bh);
-  baseShape.quadraticCurveTo(-bwTop, bh, -bwTop - 0.03, bh - r);
-  baseShape.lineTo(-bwBot + 0.03, r);
+  baseShape.quadraticCurveTo(-bwTop, bh, -bwTop - 0.02, bh - r);
+  baseShape.lineTo(-bwBot + 0.02, r);
   baseShape.quadraticCurveTo(-bwBot, 0, -bwBot + r, 0);
 
-  const baseDepth = 1.34;
+  const baseDepth = 1.32;
   const baseGeom = new THREE.ExtrudeGeometry(baseShape, {
     depth: baseDepth,
     bevelEnabled: true,
-    bevelThickness: 0.14,
-    bevelSize: 0.11,
+    bevelThickness: 0.11,
+    bevelSize: 0.09,
     bevelSegments: 5,
     curveSegments: 16,
   });
@@ -229,15 +220,15 @@ function buildWaterToyCasing() {
 
   // Inner raised lip cradle around the bottom of the acrylic tank
   const cradleMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(tankW + 0.26, 0.24, tankD + 0.26),
+    new THREE.BoxGeometry(tankW + 0.24, 0.18, tankD + 0.24),
     greenPlasticMat
   );
-  cradleMesh.position.set(0, tankBottomY - 0.04, 0);
+  cradleMesh.position.set(0, tankBottomY - 0.03, 0);
   group.add(cradleMesh);
 
-  // 2. Rounded bright neon-green top cap/lid (sits cleanly on top of the acrylic tank)
+  // 2. Sleek rounded bright neon-green top cap/lid
   const lidShape = new THREE.Shape();
-  const lw = 2.02;
+  const lw = 2.16;
   const ld = 0.72;
   const lr = 0.34;
   lidShape.moveTo(-lw + lr, -ld);
@@ -251,64 +242,60 @@ function buildWaterToyCasing() {
   lidShape.quadraticCurveTo(-lw, -ld, -lw + lr, -ld);
 
   const lidGeom = new THREE.ExtrudeGeometry(lidShape, {
-    depth: 0.22,
+    depth: 0.16,
     bevelEnabled: true,
-    bevelThickness: 0.08,
-    bevelSize: 0.07,
+    bevelThickness: 0.07,
+    bevelSize: 0.06,
     bevelSegments: 5,
     curveSegments: 20,
   });
   lidGeom.rotateX(Math.PI / 2);
   const lidMesh = new THREE.Mesh(lidGeom, greenPlasticMat);
-  lidMesh.position.set(0, tankTopY + 0.24, 0);
+  lidMesh.position.set(0, tankTopY + 0.18, 0);
   group.add(lidMesh);
 
-  // Cute white rubber water-filler stopper plug on top-right of lid (just like reference photo!)
+  // Cute white rubber water-filler stopper plug on top-right of lid
   const stopper = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.12, 24), whitePlugMat);
-  stopper.position.set(1.18, tankTopY + 0.32, 0.04);
+  stopper.position.set(1.26, tankTopY + 0.25, 0.04);
   group.add(stopper);
 
-  // 3. Twin molded button collars & chunky sunny-yellow push buttons (Left & Right)
-  const btnY = tankBottomY - 0.76;
-  const btnFrontZ = baseDepth / 2 + 0.14;
-  const btnX = 1.08;
+  // 3. Twin molded button collars & chunky sunny-yellow push buttons centered in the slimmer base
+  const btnY = tankBottomY - bh * 0.50;
+  const btnFrontZ = baseDepth / 2 + 0.11;
+  const btnX = 1.18;
 
   const makeButtonUnit = (sideX, name) => {
-    // Raised arched green collar bezel around each yellow button
     const collar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.52, 0.24, 24),
+      new THREE.CylinderGeometry(0.36, 0.42, 0.20, 24),
       greenPlasticMat
     );
     collar.rotation.x = Math.PI / 2;
     collar.position.set(sideX, btnY, btnFrontZ - 0.02);
     group.add(collar);
 
-    // Movable yellow plunger button
     const btnGroup = new THREE.Group();
-    btnGroup.position.set(sideX, btnY, btnFrontZ + 0.18);
+    btnGroup.position.set(sideX, btnY, btnFrontZ + 0.16);
 
     const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.31, 0.33, 0.44, 28),
+      new THREE.CylinderGeometry(0.25, 0.27, 0.38, 28),
       yellowBtnMat
     );
     barrel.rotation.x = Math.PI / 2;
     barrel.name = name;
     btnGroup.add(barrel);
 
-    // Rounded domed button cap face
     const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.31, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      new THREE.SphereGeometry(0.25, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
       yellowBtnMat
     );
     cap.rotation.x = Math.PI / 2;
     cap.scale.set(1, 0.32, 1);
-    cap.position.z = 0.21;
+    cap.position.z = 0.18;
     cap.name = name;
     btnGroup.add(cap);
 
-    // Generous invisible touch/click hit target over each button & its base side
     const hitBox = new THREE.Mesh(
-      new THREE.BoxGeometry(1.95, 1.5, 1.1),
+      new THREE.BoxGeometry(2.1, 1.15, 1.0),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     hitBox.position.set(0, 0, 0.05);
@@ -319,7 +306,7 @@ function buildWaterToyCasing() {
     return {
       group: btnGroup,
       hitMesh: hitBox,
-      restZ: btnFrontZ + 0.18,
+      restZ: btnFrontZ + 0.16,
       pressed: false,
       depress: 0,
     };
@@ -336,9 +323,9 @@ function buildWaterToyCasing() {
     opacity: 0.55,
     clearcoat: 1.0,
   });
-  for (const nx of [-1.05, 1.05]) {
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 0.16, 16), nozzleMat);
-    nozzle.position.set(nx, tankBottomY + 0.08, 0);
+  for (const nx of [-1.18, 1.18]) {
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 0.15, 16), nozzleMat);
+    nozzle.position.set(nx, tankBottomY + 0.075, 0);
     group.add(nozzle);
   }
 
@@ -603,30 +590,28 @@ export async function loadWaterGameActor(url, camera) {
 
   const fireWaterJet = (side, burstMultiplier = 1.0) => {
     const isLeft = side === 'left';
-    const nozzleX = isLeft ? -1.05 : 1.05;
+    const nozzleX = isLeft ? -1.18 : 1.18;
     const inward = isLeft ? 1 : -1;
 
     if (isLeft) leftJetPower = Math.max(leftJetPower, 1.0);
     else rightJetPower = Math.max(rightJetPower, 1.0);
 
-    spawnBubbleBurst(nozzleX, Math.round(12 * burstMultiplier), 0.95 + 0.25 * burstMultiplier);
-    toyKickVelY -= 0.42 * burstMultiplier;
+    spawnBubbleBurst(nozzleX, Math.round(13 * burstMultiplier), 1.05 + 0.25 * burstMultiplier);
+    toyKickVelY -= 0.40 * burstMultiplier;
     meniscusRipple = Math.min(1.0, meniscusRipple + 0.45 * burstMultiplier);
 
-    // Push nearby fish strongly upward & swirling inward, exciting their flubbering tails!
+    // Push nearby fish strongly upward through the taller water tank & excite their flubbering tails!
     for (const f of fishes) {
       const dx = f.pos.x - nozzleX;
       const dy = Math.max(0, f.pos.y - tankBounds.bottomY);
-      const horizFalloff = Math.exp(-(dx * dx) / (2 * 1.45 * 1.45));
-      const vertFalloff = 1.0 / (1.0 + dy * 0.32);
+      const horizFalloff = Math.exp(-(dx * dx) / (2 * 1.55 * 1.55));
+      const vertFalloff = 1.0 / (1.0 + dy * 0.26);
       const impact = (0.28 + 0.92 * horizFalloff) * vertFalloff * burstMultiplier;
 
-      // Strong upward jet lift + playful swirling cross-current + slight random turbulence
-      f.vel.y += (3.8 + rng() * 1.4) * impact;
-      f.vel.x += (inward * (1.2 + rng() * 0.8) + (dx * 0.35)) * impact;
+      f.vel.y += (4.3 + rng() * 1.5) * impact;
+      f.vel.x += (inward * (1.25 + rng() * 0.85) + dx * 0.35) * impact;
       f.vel.z += (rng() - 0.5) * 1.4 * impact;
 
-      // Excite fish flubbering & tumbling!
       f.flubberEnergy = Math.min(1.6, f.flubberEnergy + 1.05 * impact);
       f.rollVel += (rng() - 0.5) * 5.5 * impact;
     }
@@ -697,8 +682,8 @@ export async function loadWaterGameActor(url, camera) {
     camera.matrixWorld.extractBasis(camRight, camUp, camForward);
 
     const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-    const baseScale = aspect < 0.78 ? 1.24 * (aspect / 0.78) : 1.24;
-    const scale = clamp(baseScale, 0.62, 1.32);
+    const baseScale = aspect < 0.78 ? 1.18 * (aspect / 0.78) : 1.18;
+    const scale = clamp(baseScale, 0.58, 1.24);
 
     toyGroup.position.copy(lastWorldCenter);
     toyGroup.scale.setScalar(scale);
