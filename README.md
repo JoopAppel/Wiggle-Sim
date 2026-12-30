@@ -18,6 +18,7 @@ Use the round icon button at the top to switch between models:
 - **🪱 Worm Bin** — Top-down 3D specimen tray with 48 stacked, glossy soft-body earthworms that rest still until your cursor parts and flubbers through them.
 - **🐟 Water Game** — Nostalgic 90's handheld water toy with twin yellow push buttons (`Click` or `A`/`D`/`←`/`→`/`Space`) firing bubbly water jets to keep 9 flubbering tropical fish floating high in the tank.
 - **🐦 Bird Flock** — Front-facing 1-2-3 V-formation of 6 animated low-poly birds whose rows trail, bank, pitch, and speed up their wingbeats as you steer them through the sky.
+- **🍔 Hamburger** — 6-layer 3D cheeseburger (bottom bun, lettuce, seared patty with melted cheese, tomato, top lettuce, sesame bun) whose ingredients flubber vertically apart when moved or clicked and bounce cleanly back into place.
 
 ## Run Locally
 

@@ -10,6 +10,7 @@ import { createPunchingBagActor } from './punchingBag.js';
 import { createWormBinActor } from './wormBin.js';
 import { loadWaterGameActor } from './waterGame.js';
 import { loadBirdFlockActor } from './birdFlock.js';
+import { loadHamburgerActor } from './hamburger.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -185,6 +186,26 @@ const MODEL_CATALOG = [
         coolRim: [0x6ce3ff, 2.4],
         warmBack: [0xffe49e, 2.0],
         frontFill: [0xffffff, 1.35],
+      },
+    },
+  },
+  {
+    id: 'hamburger',
+    name: 'Hamburger',
+    emoji: '🍔',
+    type: 'hamburger',
+    url: './models/hamburger-layers.glb',
+    theme: {
+      title: '🍔',
+      themeColor: '#5c1f08',
+      bodyBg: '#7a2b0d',
+      backdrop: ['#e06a1b', '#5e2009', '#160602'],
+      lights: {
+        ambient: [0xfff0d9, 0.85],
+        keyRim: [0xfff4d4, 3.9],
+        coolRim: [0x45e8ff, 2.2],
+        warmBack: [0xff8424, 2.8],
+        frontFill: [0xfff7eb, 1.15],
       },
     },
   },
@@ -538,6 +559,8 @@ function init() {
           actor = await loadWaterGameActor(entry.url, camera);
         } else if (entry.type === 'bird-flock') {
           actor = await loadBirdFlockActor(entry.url, camera);
+        } else if (entry.type === 'hamburger') {
+          actor = await loadHamburgerActor(entry.url, camera);
         } else if (entry.type === 'url') {
           actor = await loadRiggedModelFromUrl(entry.url, camera, entry.loaderOptions || {});
         }
